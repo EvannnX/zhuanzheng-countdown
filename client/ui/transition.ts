@@ -15,10 +15,7 @@ interface Scene {
 /** One card per place the game takes you to; `null` means nothing changed worth announcing. */
 function sceneFor(snap: Snapshot): Scene | null {
   const away = snap.site === 'warehouse';
-  if (snap.phase === 'intro') return null;
-  if (snap.phase === 'lobby') {
-    return { icon: '🪪', title: '入职大厅', what: '房间已建好。人到齐后由房主开局，所有人一起看开场。', next: ['把房间号发给同事', '先到处逛逛熟悉地形', '房主按 Enter 开局'] };
-  }
+  if (snap.phase === 'intro' || snap.phase === 'lobby') return null;
   if (snap.phase === 'summary') {
     return { icon: '🌙', title: `第 ${snap.day} 天 · 下班`, what: '今天的 KPI 已结算：第一名有奖，最后一名记警告。', next: ['看一眼排行榜', '警告会消掉一次', '马上开始下一天'] };
   }

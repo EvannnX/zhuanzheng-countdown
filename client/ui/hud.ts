@@ -68,15 +68,6 @@ function rankRows(rows: readonly RankRow[], meId: string, final: boolean): HTMLE
 
 function panelContent(snap: Snapshot, flags: HudFlags): HTMLElement[] | null {
   const isHost = snap.hostId === snap.you.id;
-  if (snap.phase === 'lobby') {
-    return [
-      h('h2', '', '房间号'),
-      h('div', 'code', snap.code),
-      h('p', '', '把房间号发给同事，最多 8 人。人到齐再开局，开场动画大家一起看'),
-      h('div', 'rows', ...snap.players.map((p) => h('div', `row${p.id === snap.you.id ? ' me' : ''}`, h('span', '', p.id === snap.hostId ? '👑' : '·'), h('span', '', p.name), h('span', '', ''), h('span', '', '')))),
-      h('p', '', isHost ? '人到齐后按 Enter 键开局' : '等待房主开局…'),
-    ];
-  }
   if (snap.phase === 'summary') {
     return [h('h2', '', `第 ${snap.day} 天结算`), rankRows(snap.ranking, snap.you.id, false), h('p', '', `${Math.ceil(snap.timeLeft)} 秒后开始下一天，警告会消掉一次`)];
   }

@@ -28,6 +28,7 @@ import { createHud } from './ui/hud.ts';
 import { createMinigames } from './ui/minigames.ts';
 import { createMinimap } from './ui/minimap.ts';
 import { createTransition } from './ui/transition.ts';
+import { createWaitingRoom } from './ui/waiting.ts';
 
 const SEND_INTERVAL = 1 / 15;
 const CANCEL_INTERVAL = 0.3;
@@ -95,6 +96,8 @@ const session = {
   eye: EYE_HEIGHT,
   /** Offset between the server's room clock and this browser's clock. */
   clockOffset: 0,
+  /** Single-player: the room starts itself as soon as it exists. */
+  solo: false,
 };
 
 const roomTime = (): number => performance.now() / 1000 + session.clockOffset;
@@ -169,6 +172,10 @@ const transition = createTransition((snap, showCard) => {
   cutscene.play(storyShots(snap), showCard);
 });
 const minigames = createMinigames();
+const waitingRoom = createWaitingRoom(
+  () => session.net?.send({ t: 'start' }),
+  () => location.assign(location.pathname),
+);
 const input = createInput(canvas, onKey);
 input.look.yaw = MENU_VIEW.yaw;
 
@@ -197,7 +204,10 @@ function onKey(code: string): void {
   if (minigames.isOpen()) return minigames.key(code);
 
   const isHost = snap.hostId === snap.you.id;
-  if (code === 'Enter' && isHost && snap.phase === 'lobby') return net.send({ t: 'start' });
+  if (snap.phase === 'lobby') {
+    if (code === 'Enter' && isHost) net.send({ t: 'start' });
+    return;
+  }
   if (code === 'Enter' && isHost && snap.phase === 'final') return net.send({ t: 'restart' });
 
   if (code === 'Space') return startJump(snap);
@@ -247,7 +257,12 @@ function onMessage(msg: ServerMsg): void {
     case 'joined':
       byId('menu').hidden = true;
       hud.show();
-      history.replaceState(null, '', `?room=${msg.code}`);
+      if (session.solo) {
+        session.solo = false;
+        session.net?.send({ t: 'start' });
+      } else {
+        history.replaceState(null, '', `?room=${msg.code}`);
+      }
       return;
     case 'toast':
       hud.toast(msg.text, msg.tone);
@@ -264,7 +279,7 @@ function onMessage(msg: ServerMsg): void {
 const menu = byId<HTMLFormElement>('menu');
 const nameInput = byId<HTMLInputElement>('name');
 const codeInput = byId<HTMLInputElement>('code');
-const buttons = [byId<HTMLButtonElement>('create'), byId<HTMLButtonElement>('join')];
+const buttons = [byId<HTMLButtonElement>('create'), byId<HTMLButtonElement>('join'), byId<HTMLButtonElement>('solo')];
 
 function showMenuError(text: string): void {
   byId('menu-error').textContent = text;
@@ -272,7 +287,7 @@ function showMenuError(text: string): void {
   menu.hidden = false;
 }
 
-async function enter(mode: 'create' | 'join'): Promise<void> {
+async function enter(mode: 'create' | 'join' | 'solo'): Promise<void> {
   const code = codeInput.value.trim();
   if (mode === 'join' && !/^\d{4}$/.test(code)) return showMenuError('房间号是 4 位数字');
   byId('menu-error').textContent = '';
@@ -284,7 +299,8 @@ async function enter(mode: 'create' | 'join'): Promise<void> {
       showMenuError(reason);
     }, (status) => hud.toast(status, 'alert'));
     const name = nameInput.value;
-    session.net.send(mode === 'create' ? { t: 'create', name } : { t: 'join', name, code });
+    session.solo = mode === 'solo';
+    session.net.send(mode === 'join' ? { t: 'join', name, code } : { t: 'create', name });
   } catch (err) {
     showMenuError(err instanceof Error ? err.message : '连接失败');
   }
@@ -295,6 +311,7 @@ menu.addEventListener('submit', (event) => {
   void enter(codeInput.value.trim() ? 'join' : 'create');
 });
 byId('join').addEventListener('click', () => void enter('join'));
+byId('solo').addEventListener('click', () => void enter('solo'));
 const invited = new URLSearchParams(location.search).get('room');
 if (invited && /^\d{4}$/.test(invited)) codeInput.value = invited;
 
@@ -361,12 +378,17 @@ function followPlace(dt: number): void {
 
 function frame(dt: number, time: number): void {
   const snap = session.snap;
+  const inRoomPage = snap?.phase === 'lobby';
+  waitingRoom.update(snap);
   if (!snap && parkedView) {
     session.pos = { x: parkedView.x, z: parkedView.z };
     input.look.yaw = parkedView.yaw;
     input.look.pitch = parkedView.pitch;
-  } else if (!snap) {
+  } else if (!snap || inRoomPage) {
+    // Menu and room page: nobody walks around yet, the camera just idles over the office.
+    session.pos = { x: MENU_VIEW.x, z: MENU_VIEW.z };
     input.look.yaw = MENU_VIEW.yaw + Math.sin(time * 0.15) * 0.5;
+    input.look.pitch = 0;
   } else {
     if (!cutscene.isPlaying()) moveSelf(snap, dt);
     session.jump = stepJump(session.jump, dt);
@@ -387,7 +409,7 @@ function frame(dt: number, time: number): void {
     session.eye += (eye - session.eye) * Math.min(1, dt * 8);
     camera.position.y = session.eye + session.jump.y;
   }
-  if (!snap) camera.position.y = EYE_HEIGHT;
+  if (!snap || inRoomPage) camera.position.y = EYE_HEIGHT;
   if (cutscene.isPlaying()) {
     cutscene.update(dt, camera);
   } else {
@@ -398,7 +420,7 @@ function frame(dt: number, time: number): void {
     if (riding) camera.position.y += Math.sin(time * 9) * RIDE_RATTLE;
     actionCamera(dt, isWatching(snap) || (snap === null && actDemo !== null));
   }
-  hands.root.visible = hands.root.visible && snap !== null && !thirdPerson();
+  hands.root.visible = hands.root.visible && snap !== null && !inRoomPage && !thirdPerson();
   entities.showSelf(thirdPerson());
   entities.root.visible = !cutscene.isStaged();
   handsShown = hands.root.visible;
