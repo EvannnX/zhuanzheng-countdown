@@ -457,7 +457,7 @@ function frame(dt: number, time: number): void {
   entities.placeSelf(session.pos.x, session.jump.y, session.pos.z, input.look.yaw + Math.PI);
   mirrors.update(mirrorsOn ? camera.position : NOWHERE);
   entities.update(dt, time);
-  traffic.update(roomTime());
+  traffic.update(roomTime(), nearestArea(camera.position));
   commuteFx.update(roomTime(), nearestArea(camera.position), session.snap?.you.rolling ?? true, gateWalkers(session.snap, session.pos));
   trainRide.update(dt, nearestArea(camera.position) === 'train', rideState(session.snap, time));
   followPlace(dt);
