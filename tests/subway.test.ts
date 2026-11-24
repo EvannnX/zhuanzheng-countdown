@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { SEAT_ENERGY } from '../shared/constants.ts';
 import { TRAIN } from '../shared/hazards.ts';
-import { CAR_DOOR_XS, seenFromCar, seenFromPlatform } from '../shared/subwayGeometry.ts';
+import { CAR_DOOR_XS, CAR_SHIFT, seenFromCar, seenFromPlatform } from '../shared/subwayGeometry.ts';
 import { BRANCH_END, FORK_STOP, HOME_STOP, MAIN_END, OFFICE_STOP, cycleOf, platformVisit } from '../shared/subwayLines.ts';
 import { PLATFORM_EDGE_Z, TRAIN_DOOR_XS, areaAt } from '../shared/world.ts';
 import { getPrompts } from '../server/sim/prompts.ts';
@@ -25,7 +25,7 @@ const heard = (s: GameState, text: string): boolean => s.outbox.some((o) => o.te
 const seenBy = (s: GameState, pid: string): string[] => (buildSnapshots(s).get(pid)?.players ?? []).map((p) => p.id).sort();
 const you = (s: GameState, pid: string) => buildSnapshots(s).get(pid)!.you;
 /** On the platform of `stop`, standing back from the middle door. */
-const onPlatform = (s: GameState, pid: string, stop = HOME_STOP, dir: 'out' | 'back' = 'out'): GameState => put(s, pid, { stage: 'subway', stop, lineDir: dir, cohort: platformCohort(stop, dir), ...byDoor(2) });
+const onPlatform = (s: GameState, pid: string, stop = HOME_STOP, dir: 'out' | 'back' = 'out'): GameState => put(s, pid, { stage: 'subway', stop, lineDir: dir, cohort: platformCohort(stop, dir), ...byDoor(1) });
 
 describe('into the station', () => {
   test('walking into the street stairwell goes down to the foot of the stairs; no key is involved', () => {
@@ -41,9 +41,12 @@ describe('into the station', () => {
     expect(heard(below, '幸福里')).toBe(true);
   });
 
-  test('the stairs of the home station lead nowhere: walking into them changes nothing', () => {
+  test('the stairs of the home station stay open: walking back up them puts you on the street again', () => {
     const s = step(put(onPlatform(morning(), 'p1'), 'p1', upStairs), DT);
-    expect(s.players.p1).toMatchObject({ stage: 'subway', stop: HOME_STOP });
+    expect(s.players.p1).toMatchObject({ stage: 'street', cohort: null });
+    expect(areaAt(s.players.p1)).toBe('street');
+    // Clear of the stairwell, so you are not sent straight back down.
+    expect(step(s, DT).players.p1.stage).toBe('street');
   });
 });
 
@@ -52,7 +55,7 @@ describe('boarding on foot', () => {
 
   test('stepping into an open doorway puts you in the matching doorway of the car, with the same heading and sideways offset', () => {
     const open = cycleWith('local', HOME_STOP, 'out', 50) * P + TRAIN.arrive + 1;
-    const s = doorway(put(morning(), 'p1', { yaw: 1.23 }), open, TRAIN_DOOR_XS[4] + 0.3);
+    const s = doorway(put(morning(), 'p1', { yaw: 1.23 }), open, TRAIN_DOOR_XS[2] + 0.3);
     const p = s.players.p1;
     expect(p.stage).toBe('train');
     expect(areaAt(p)).toBe('train');
@@ -60,7 +63,8 @@ describe('boarding on foot', () => {
     expect(p.yaw).toBeCloseTo(1.23);
     expect(p.cohort).toBe(`train:out:${cycleOf(open)}`);
     expect(heard(s, '7 号线慢车')).toBe(true);
-    // West doors lead to the west doorway.
+    // Every platform door is one doorway of the car, the same distance apart.
+    expect(TRAIN_DOOR_XS.map((x, i) => CAR_DOOR_XS[i] - x)).toEqual(TRAIN_DOOR_XS.map(() => CAR_SHIFT.x));
     expect(doorway(morning(), open, TRAIN_DOOR_XS[0]).players.p1.x).toBeCloseTo(CAR_DOOR_XS[0]);
   });
 
@@ -76,22 +80,35 @@ describe('boarding on foot', () => {
 
   test('an express that runs through, or a cycle with no train, opens no doors', () => {
     const through = cycleWith('express', 1, 'out', 50) * P + TRAIN.arrive + 1;
-    const s = step(put(onPlatform({ ...morning(), time: through }, 'p1', 1), 'p1', inDoor(2)), DT);
+    const s = step(put(onPlatform({ ...morning(), time: through }, 'p1', 1), 'p1', inDoor(1)), DT);
     expect(s.players.p1.stage).toBe('subway');
     const empty = Array.from({ length: 16 }, (_, i) => 60 + i).find((c) => platformVisit(OFFICE_STOP, 'out', c) === null) as number;
-    const none = step(put(onPlatform({ ...morning(), time: empty * P + TRAIN.arrive + 1 }, 'p1', OFFICE_STOP), 'p1', inDoor(2)), DT);
+    const none = step(put(onPlatform({ ...morning(), time: empty * P + TRAIN.arrive + 1 }, 'p1', OFFICE_STOP), 'p1', inDoor(1)), DT);
     expect(none.players.p1.stage).toBe('subway');
   });
 
   test('the camera can be carried through the doorway: the two views of one doorway line up', () => {
-    const outside = { x: TRAIN_DOOR_XS[3] - 0.2, z: PLATFORM_EDGE_Z - 0.45 };
-    const inside = { x: CAR_DOOR_XS[2] - 0.2, z: 601 };
-    const asSeenFromCar = seenFromCar(outside, inside);
-    expect(asSeenFromCar.x).toBeCloseTo(inside.x);
+    const outside = { x: TRAIN_DOOR_XS[2] - 0.2, z: PLATFORM_EDGE_Z - 0.45 };
+    const asSeenFromCar = seenFromCar(outside);
+    expect(asSeenFromCar.x).toBeCloseTo(CAR_DOOR_XS[2] - 0.2);
     expect(asSeenFromCar.z).toBeCloseTo(600 - (DOOR_PLANE_Z - outside.z));
-    const back = seenFromPlatform(inside, outside);
-    expect(back.x).toBeCloseTo(outside.x);
-    expect(back.z).toBeGreaterThan(DOOR_PLANE_Z);
+    expect(seenFromPlatform(asSeenFromCar)).toEqual(outside);
+  });
+
+  test('stepping in and straight back out lands in front of the same door, at any door, station or side', () => {
+    for (const [stop, dir] of [[HOME_STOP, 'out'], [FORK_STOP, 'out'], [FORK_STOP, 'back'], [OFFICE_STOP, 'back'], [BRANCH_END, 'back']] as const) {
+      for (const door of [0, 1, 2]) {
+        const cycle = Array.from({ length: 16 }, (_, i) => 80 + i).find((c) => platformVisit(stop, dir, c)?.stops) as number;
+        const x = TRAIN_DOOR_XS[door] + 0.25;
+        let s = step(put(onPlatform({ ...morning(), time: cycle * P + TRAIN.arrive + 0.5 }, 'p1', stop, dir), 'p1', { x, z: PLATFORM_EDGE_Z - 0.45, yaw: 0.7 }), DT);
+        expect(s.players.p1.stage).toBe('train');
+        expect(seenFromPlatform(s.players.p1).x).toBeCloseTo(x);
+        s = step(put(s, 'p1', { z: 600.5 }), DT);
+        expect(s.players.p1).toMatchObject({ stage: 'subway', stop, lineDir: dir });
+        expect(s.players.p1.x).toBeCloseTo(x);
+        expect(s.players.p1.yaw).toBeCloseTo(0.7);
+      }
+    }
   });
 });
 
@@ -124,14 +141,14 @@ describe('riding and getting off', () => {
     s = rideTo(s, 'p1', OFFICE_STOP);
     expect(s.players.p1).toMatchObject({ stage: 'subway', stop: OFFICE_STOP, lineDir: 'out', cohort: platformCohort(OFFICE_STOP, 'out') });
     expect(areaAt(s.players.p1)).toBe('subway');
-    expect(s.players.p1.x).toBeCloseTo(TRAIN_DOOR_XS[2]);
+    expect(s.players.p1.x).toBeCloseTo(TRAIN_DOOR_XS[1]);
     expect(s.players.p1.z).toBeLessThan(PLATFORM_EDGE_Z - 0.75);
     expect(heard(s, '鲸跃大厦到了')).toBe(true);
     expect(adviceAt(OFFICE_STOP, 'out')).toBe('leave');
   });
 
   test('a seated rider stays put through an open doorway until they stand up; the seat pays once a morning', () => {
-    let s = put(aboard('local'), 'p1', { x: 404.35, z: 600.95, energy: 40 });
+    let s = put(aboard('local'), 'p1', { x: 404.5, z: 600.95, energy: 40 });
     s = applyCommand(s, 'p1', { t: 'act', act: 'seat', target: 'seat0' });
     expect(s.players.p1).toMatchObject({ seat: 'seat0', energy: 40 + SEAT_ENERGY });
     expect(buildSnapshots(s).get('p1')?.players[0].status).toBe('seated');
@@ -240,20 +257,20 @@ describe('who can see whom', () => {
     let s = onPlatform(onPlatform(onPlatform({ ...morning(3), time: 600 }, 'p1'), 'p2'), 'p3', 1);
     const cycle = cycleWith('local', HOME_STOP, 'out', cycleOf(s.time) + 1);
     s = runUntil(s, cycle * P + TRAIN.arrive + 0.2);
-    s = walk(s, 'p1', inDoor(1));
+    s = walk(s, 'p1', inDoor(0));
     expect(seenBy(s, 'p1')).toEqual(['p1']);
     expect(seenBy(s, 'p2')).toEqual(['p2']);
     // p2 lets it go and takes the next train; p3 boards the first one a station later.
-    s = walk(runUntil(s, (cycle + 1) * P + TRAIN.arrive + 0.2), 'p3', inDoor(3));
-    s = walk(s, 'p2', inDoor(1));
+    s = walk(runUntil(s, (cycle + 1) * P + TRAIN.arrive + 0.2), 'p3', inDoor(2));
+    s = walk(s, 'p2', inDoor(0));
     expect(s.players.p3.cohort).toBe(s.players.p1.cohort);
     expect(s.players.p2.cohort).not.toBe(s.players.p1.cohort);
     expect(seenBy(s, 'p1')).toEqual(['p1', 'p3']);
     expect(seenBy(s, 'p2')).toEqual(['p2']);
 
     // Seats belong to a train.
-    s = applyCommand(put(s, 'p1', { x: 404.35, z: 600.95 }), 'p1', { t: 'act', act: 'seat', target: 'seat0' });
-    const seatFor = (pid: string) => getPrompts(put(s, pid, { x: 404.35, z: 600.95 }), { ...s.players[pid], x: 404.35, z: 600.95 }).find((q) => q.act === 'seat');
+    s = applyCommand(put(s, 'p1', { x: 404.5, z: 600.95 }), 'p1', { t: 'act', act: 'seat', target: 'seat0' });
+    const seatFor = (pid: string) => getPrompts(put(s, pid, { x: 404.5, z: 600.95 }), { ...s.players[pid], x: 404.5, z: 600.95 }).find((q) => q.act === 'seat');
     expect(seatFor('p3')?.disabled).toBe(true);
     expect(seatFor('p2')?.disabled).toBe(false);
   });
@@ -262,7 +279,7 @@ describe('who can see whom', () => {
     let s = onPlatform(onPlatform({ ...morning(2), time: 600 }, 'p1'), 'p2');
     const cycle = cycleWith('branch', HOME_STOP, 'out', cycleOf(s.time) + 1);
     s = runUntil(s, cycle * P + TRAIN.arrive + 0.2);
-    s = walk(walk(s, 'p1', inDoor(1)), 'p2', inDoor(3));
+    s = walk(walk(s, 'p1', inDoor(0)), 'p2', inDoor(2));
     s = runUntil(s, (cycle + 4) * P + 1);
     expect(s.players.p1.lineDir).toBe('back');
     expect(s.players.p1.cohort).toBe(s.players.p2.cohort);

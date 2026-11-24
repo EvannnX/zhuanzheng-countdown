@@ -1,16 +1,16 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { inRect, inflate } from '../../shared/geometry.ts';
 import type { Rect } from '../../shared/geometry.ts';
 import { CROSSINGS } from '../../shared/vanPhysics.ts';
 import { NODES, OBSTACLES, ROADS, ROAD_WIDTH, degree, nodeById } from '../../shared/vanRoute.ts';
 import type { Road } from '../../shared/vanRoute.ts';
 import { WAREHOUSE_YARD, YARD_LORRY, areaById } from '../../shared/world.ts';
+import { TOWER, towerFromStreet } from './cityKit.ts';
 import { towerGeometry } from './exterior.ts';
 import { fuse } from './fuse.ts';
-import { ball, box, cyl, glow, group, mat, pick, shiny, textPlane, turn } from './kit.ts';
+import { box, cyl, glow, group, mat, pick, shiny, textPlane, turn } from './kit.ts';
 import { masonry, tiledBox } from './masonry.ts';
-import { lorry } from './rooms/warehouseOutside.ts';
+import { lorry, riverside, yardNeighbours } from './rooms/warehouseOutside.ts';
 import { yardParts } from './rooms/warehouseYard.ts';
 import { facade } from './textures.ts';
 
@@ -26,13 +26,24 @@ const PAINT = '#e5e7eb';
 const YELLOW = '#facc15';
 const WALK = 3.2;
 const KERB = 0.14;
-const PIECE = 4;
+const PIECE = 8;
+/** The town is baked in square cells this wide, so only the ones near the van are drawn. */
+const CELL = 80;
 const LOT = { depth: 15, min: 14, spread: 9, gap: 0.6 } as const;
 const HEIGHTS = [12, 20, 15, 28, 18, 36, 14, 24];
-const BOUNDS: Rect = { x0: -130, z0: 440, x1: 400, z1: 860 };
 const WAREHOUSE = areaById('warehouse');
+/** The ground stops at the quay: east of it is the river the warehouse docks look out on. */
+const BOUNDS: Rect = { x0: -130, z0: 440, x1: WAREHOUSE.x1 + 16, z1: 860 };
 /** Ground the buildings must leave alone: the yard and the warehouse itself. */
-const RESERVED: readonly Rect[] = [{ x0: WAREHOUSE_YARD.x0 - 1, z0: WAREHOUSE.z0 - 8, x1: WAREHOUSE.x1 + 2, z1: WAREHOUSE.z1 + 2 }];
+/** The tower the shuttle pulls away from: on the kerb side of the first road, as far back from it as on the avenue. */
+const START = nodeById('start');
+const TOWER_AT = { x: START.x - 8.6, facadeZ: START.z + ROAD_WIDTH / 2 + 9 } as const;
+const RESERVED: readonly Rect[] = [
+  { x0: WAREHOUSE_YARD.x0 - 1, z0: WAREHOUSE.z0 - 8, x1: WAREHOUSE.x1 + 2, z1: WAREHOUSE.z1 + 2 },
+  // the truck apron west of the yard (rooms/warehouseOutside.ts) and the tower's own plot
+  { x0: 240, z0: 572, x1: WAREHOUSE_YARD.x0 - 1, z1: 652 },
+  { x0: TOWER_AT.x - TOWER.width / 2 - 2, z0: START.z + ROAD_WIDTH / 2, x1: TOWER_AT.x + TOWER.width / 2 + 2, z1: TOWER_AT.facadeZ + TOWER.depth + 2 },
+];
 const SHOPS = [
   { text: 'DELI 熟食', bg: '#166534' }, { text: '咖啡 COFFEE', bg: '#7c2d12' }, { text: '打印｜复印', bg: '#1d4ed8' }, { text: '$1 PIZZA', bg: '#b91c1c' },
   { text: '洗衣 LAUNDRY', bg: '#6d28d9' }, { text: '24H 便利店', bg: '#0f766e' }, { text: '房产中介', bg: '#a16207' }, { text: '健身 GYM', bg: '#111827' },
@@ -120,14 +131,24 @@ function lots(): Lot[] {
   return taken;
 }
 
+/** One-off materials used by many buildings: flagged so that each cell bakes all their meshes into one. */
+function shared<T extends THREE.Material>(material: T): T {
+  material.userData = { merge: true, noShadow: true };
+  return material;
+}
+
 function facades(): THREE.Material[] {
   const tones: readonly (readonly [string, string, number])[] = [['#8f5b45', '#27333f', 33], ['#b8ad98', '#33475a', 57], ['#9aa5b1', '#3f6f8f', 71], ['#a8846a', '#2b3a48', 19], ['#7d4a36', '#2b3a48', 90]];
-  return tones.map(([wall, glassTone, seed]) => new THREE.MeshLambertMaterial({ map: facade(wall, glassTone, seed) }));
+  return tones.map(([wall, glassTone, seed]) => shared(new THREE.MeshLambertMaterial({ map: facade(wall, glassTone, seed) })));
 }
 
 /** One sign per shop name, shared by every building that carries it. */
 function shopSigns(): THREE.Mesh[] {
-  return SHOPS.map((shop) => textPlane(shop.text, 5.2, 0.8, { bg: shop.bg, fg: '#ffffff' }));
+  return SHOPS.map((shop) => {
+    const sign = textPlane(shop.text, 5.2, 0.8, { bg: shop.bg, fg: '#ffffff' });
+    shared(sign.material as THREE.Material);
+    return sign;
+  });
 }
 
 /** The street-level front of one building: dark shop glazing, a lit doorway, an awning and its sign. */
@@ -156,31 +177,43 @@ function shopfront(lot: Lot, seed: number, signs: readonly THREE.Mesh[]): THREE.
   ];
 }
 
-/** Every building, merged into one mesh per facade, with a slab of pavement under each. */
-function buildings(): THREE.Object3D[] {
+/** Every building: its shell and the slab of pavement under it (always drawn), and its shopfront (dressing). */
+function buildings(): { shells: THREE.Object3D[]; fronts: THREE.Object3D[] } {
   const walls = facades();
   const signs = shopSigns();
-  const parts = walls.map(() => [] as THREE.BufferGeometry[]);
+  const shells: THREE.Object3D[] = [];
   const fronts: THREE.Object3D[] = [];
   lots().forEach((lot, i) => {
     const w = lot.x1 - lot.x0;
     const d = lot.z1 - lot.z0;
+    const cx = (lot.x0 + lot.x1) / 2;
+    const cz = (lot.z0 + lot.z1) / 2;
     const seed = hash(lot.x0, lot.z0);
     const height = pick(HEIGHTS, seed);
-    parts[seed % walls.length].push(towerGeometry(w, height, d).translate((lot.x0 + lot.x1) / 2, height / 2 + KERB, (lot.z0 + lot.z1) / 2));
-    fronts.push(box(w + LOT.gap, KERB, d, PAVING, (lot.x0 + lot.x1) / 2, KERB / 2, (lot.z0 + lot.z1) / 2), ...shopfront(lot, seed + i, signs));
+    const tower = new THREE.Mesh(towerGeometry(w, height, d), walls[seed % walls.length]);
+    tower.position.set(cx, height / 2 + KERB, cz);
+    shells.push(tower, box(w + LOT.gap, KERB, d, PAVING, cx, KERB / 2, cz));
+    fronts.push(...shopfront(lot, seed + i, signs));
   });
-  const towers = parts.flatMap((geometries, i) => (geometries.length > 0 ? [new THREE.Mesh(mergeGeometries(geometries), walls[i])] : []));
-  return [...towers, ...fronts];
+  return { shells, fronts };
+}
+
+const CROWN = new THREE.IcosahedronGeometry(1, 0);
+/** A tree crown in twenty triangles. */
+function crown(radius: number, color: string, x: number, y: number, z: number): THREE.Mesh {
+  const m = new THREE.Mesh(CROWN, mat(color));
+  m.position.set(x, y, z);
+  m.scale.setScalar(radius);
+  return m;
 }
 
 /** Lamps and trees on the pavement, alternating along every road. */
 function furniture(): THREE.Object3D[] {
-  const lamp = (x: number, z: number): THREE.Object3D[] => [cyl(0.08, 0.12, 7, shiny('#4b5563'), x, 3.5 + KERB, z, 8), box(0.7, 0.14, 0.7, shiny('#4b5563'), x, 7 + KERB, z), box(0.5, 0.04, 0.5, glow('#fff3c4'), x, 6.9 + KERB, z)];
-  const tree = (x: number, z: number): THREE.Object3D[] => [cyl(0.1, 0.14, 2.4, '#7c5a3c', x, 1.2 + KERB, z, 6), ball(1.2, '#3f9a55', x, 3.4, z), ball(0.8, '#4fae66', x + 0.5, 2.9, z + 0.4)];
+  const lamp = (x: number, z: number): THREE.Object3D[] => [cyl(0.08, 0.12, 7, shiny('#4b5563'), x, 3.5 + KERB, z, 5), box(0.7, 0.14, 0.7, shiny('#4b5563'), x, 7 + KERB, z), box(0.5, 0.04, 0.5, glow('#fff3c4'), x, 6.9 + KERB, z)];
+  const tree = (x: number, z: number): THREE.Object3D[] => [cyl(0.1, 0.14, 2.4, '#7c5a3c', x, 1.2 + KERB, z, 5), crown(1.3, '#3f9a55', x, 3.4, z), crown(0.9, '#4fae66', x + 0.5, 2.9, z + 0.4)];
   return ROADS.flatMap((r) =>
     edgePoints(r.rect, 0.8)
-      .filter((p, i) => i % 4 === 0 && !onRoad(p.x, p.z, 0.3) && !RESERVED.some((b) => inRect(b, p)))
+      .filter((p, i) => i % 2 === 0 && !onRoad(p.x, p.z, 0.3) && !RESERVED.some((b) => inRect(b, p)))
       .flatMap((p, i) => (i % 2 === 0 ? lamp(p.x, p.z) : tree(p.x, p.z))),
   );
 }
@@ -212,10 +245,11 @@ function warehouse(): THREE.Object3D[] {
   const w = WAREHOUSE.x1 - WAREHOUSE.x0;
   const d = WAREHOUSE.z1 - WAREHOUSE.z0;
   const name = turn(textPlane('WHALE JUMP 鲸跃物流｜收货', 9, 0.9, { bg: '#111827', fg: YELLOW }), -Math.PI / 2);
-  name.position.set(WAREHOUSE.x0 - 0.16, 3.6, WAREHOUSE.z0 + d / 2);
+  name.position.set(WAREHOUSE.x0 - 0.16, 2.85, WAREHOUSE.z0 + d / 2);
   return [
-    tiledBox(w, 4.6, d, masonry('redBrick'), WAREHOUSE.x0 + w / 2, 2.3, WAREHOUSE.z0 + d / 2),
-    box(w + 0.6, 0.3, d + 0.6, '#3b3f45', WAREHOUSE.x0 + w / 2, 4.75, WAREHOUSE.z0 + d / 2),
+    // Same height and roof slab as the warehouse you then walk into (rooms/away.ts roofs).
+    tiledBox(w, 3.05, d, masonry('redBrick'), WAREHOUSE.x0 + w / 2, 1.525, WAREHOUSE.z0 + d / 2),
+    box(w + 0.6, 0.3, d + 0.6, '#c9c4b7', WAREHOUSE.x0 + w / 2, 3.2, WAREHOUSE.z0 + d / 2),
     ...[605, 612, 619.3].map((z) => box(0.1, 2.5, 2.6, shiny('#7b828a'), WAREHOUSE.x0 - 0.06, 1.25, z)),
     box(0.1, 2.2, 2, '#b98d5f', WAREHOUSE.x0 - 0.06, 1.1, 608.5),
     name,
@@ -230,10 +264,87 @@ function cornerSigns(): THREE.Object3D[] {
   return NODES.filter((n) => names[n.id]).flatMap((n) => {
     const x = n.x + ROAD_WIDTH / 2 + 0.8;
     const z = n.z - ROAD_WIDTH / 2 - 0.8;
-    return [cyl(0.05, 0.05, 3.4, shiny('#4b5563'), x, 1.7 + KERB, z, 6), ...[0, Math.PI / 2, Math.PI, -Math.PI / 2].map((ry) => group(x, 3.3, z, turn(group(0, 0, 0.06, textPlane(names[n.id], 1.5, 0.34, { bg: '#166534', fg: '#ffffff' })), ry)))];
+    // One painted plate per corner, hung on all four sides of the post.
+    const plate = textPlane(names[n.id], 1.5, 0.34, { bg: '#166534', fg: '#ffffff' });
+    shared(plate.material as THREE.Material);
+    return [cyl(0.05, 0.05, 3.4, shiny('#4b5563'), x, 1.7 + KERB, z, 6), ...[0, Math.PI / 2, Math.PI, -Math.PI / 2].map((ry) => group(x, 3.3, z, turn(group(0, 0, 0.06, new THREE.Mesh(plate.geometry, plate.material)), ry)))];
   });
 }
 
-export function buildVanCity(): THREE.Group {
-  return fuse([...tarmac(), ...pavements(), ...markings(), ...buildings(), ...furniture(), ...obstacles(), ...warehouse(), ...cornerSigns()]);
+/** One baked square of town. */
+export interface CityCell {
+  readonly x: number;
+  readonly z: number;
+  /** Roads' kerbs, building shells: what the street is made of. */
+  readonly core: THREE.Group;
+  /** Shopfronts, signs, lamps and trees: dropped on low quality and at a distance. */
+  readonly dressing: THREE.Group;
+}
+
+export interface VanCity {
+  readonly root: THREE.Group;
+  readonly cells: readonly CityCell[];
+  /** Meshes (draw calls at most) and triangles in the whole town, for keeping an eye on its cost. */
+  readonly stats: { readonly meshes: number; readonly triangles: number };
+}
+
+const cellKey = (x: number, z: number): string => `${Math.floor(x / CELL)}:${Math.floor(z / CELL)}`;
+
+/** Sort parts into cells by where they stand. */
+function byCell(parts: readonly THREE.Object3D[]): Map<string, THREE.Object3D[]> {
+  const cells = new Map<string, THREE.Object3D[]>();
+  for (const part of parts) {
+    const key = cellKey(part.position.x, part.position.z);
+    cells.set(key, [...(cells.get(key) ?? []), part]);
+  }
+  return cells;
+}
+
+/** Scenery neither casts nor takes shadows: the town is lit flat, and that is a whole render pass saved. */
+function unshadowed<T extends THREE.Object3D>(root: T): T {
+  root.traverse((node) => {
+    node.castShadow = false;
+    node.receiveShadow = false;
+  });
+  return root;
+}
+
+function count(root: THREE.Object3D): { meshes: number; triangles: number } {
+  let meshes = 0;
+  let triangles = 0;
+  root.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    meshes += 1;
+    const geometry = node.geometry as THREE.BufferGeometry;
+    triangles += (geometry.index ? geometry.index.count : geometry.getAttribute('position').count) / 3;
+  });
+  return { meshes, triangles: Math.round(triangles) };
+}
+
+/**
+ * What ties the drive to the places at either end of it: the tower the shuttle leaves,
+ * and the riverside and truck apron the warehouse's own doors look out on.
+ */
+function landmarks(): THREE.Object3D[] {
+  return [...towerFromStreet(TOWER_AT.x, TOWER_AT.facadeZ), ...riverside(), ...yardNeighbours()];
+}
+
+/** The same town as the backdrop of the real warehouse, which brings its own walls, yard and riverside. */
+export function buildVanSurroundings(): THREE.Group {
+  const { shells, fronts } = buildings();
+  return unshadowed(fuse([...tarmac(), ...markings(), ...pavements(), ...shells, ...obstacles(), ...fronts, ...furniture(), ...cornerSigns(), ...towerFromStreet(TOWER_AT.x, TOWER_AT.facadeZ)]));
+}
+
+export function buildVanCity(): VanCity {
+  const { shells, fronts } = buildings();
+  const core = byCell([...pavements(), ...shells, ...obstacles()]);
+  const dressing = byCell([...fronts, ...furniture(), ...cornerSigns()]);
+  const cells: CityCell[] = [...new Set([...core.keys(), ...dressing.keys()])].map((key) => {
+    const [cx, cz] = key.split(':').map(Number);
+    return { x: (cx + 0.5) * CELL, z: (cz + 0.5) * CELL, core: fuse(core.get(key) ?? []), dressing: fuse(dressing.get(key) ?? []) };
+  });
+  // The tarmac, the paint on it and the warehouse at the end are few and large: always there.
+  const base = fuse([...tarmac(), ...markings(), ...warehouse(), ...landmarks()]);
+  const root = unshadowed(group(0, 0, 0, base, ...cells.flatMap((c) => [c.core, c.dressing])));
+  return { root, cells, stats: count(root) };
 }

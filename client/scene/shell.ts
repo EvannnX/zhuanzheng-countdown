@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { LANES } from '../../shared/hazards.ts';
 import { LIFT_OPENINGS } from '../../shared/liftDoors.ts';
-import { DOORS, ROOMS, WALLS, WALL_HEIGHT, areaById, roomName } from '../../shared/world.ts';
+import type { Rect } from '../../shared/geometry.ts';
+import { DOORS, FLOOR_HOLES, ROOMS, WALLS, WALL_HEIGHT, areaById, roomName } from '../../shared/world.ts';
 import type { Door, Room, RoomId } from '../../shared/world.ts';
 import { box, cyl, glass, glow, group, rbox, shiny, textPlane, turn } from './kit.ts';
 import type { Paint, TextStyle } from './kit.ts';
@@ -148,18 +149,44 @@ function plainCeiling(room: Room, spec: CeilingSpec): THREE.Mesh {
   return ceiling;
 }
 
+/** One rectangle of a room's floor, textured as its share of the whole. */
+function floorPiece(room: Room, r: Rect, material: THREE.Material): THREE.Mesh {
+  const geometry = new THREE.PlaneGeometry(r.x1 - r.x0, r.z1 - r.z0);
+  const uv = geometry.attributes.uv;
+  const w = room.x1 - room.x0;
+  const d = room.z1 - room.z0;
+  for (let i = 0; i < uv.count; i++) {
+    const x = r.x0 + uv.getX(i) * (r.x1 - r.x0);
+    const z = r.z1 - uv.getY(i) * (r.z1 - r.z0);
+    uv.setXY(i, (x - room.x0) / w, (room.z1 - z) / d);
+  }
+  const piece = new THREE.Mesh(geometry, material);
+  piece.rotation.x = -Math.PI / 2;
+  piece.position.set((r.x0 + r.x1) / 2, 0, (r.z0 + r.z1) / 2);
+  piece.receiveShadow = true;
+  return piece;
+}
+
+/** The room's floor: one sheet, or four around a stairwell that goes down through it. */
+function floorOf(room: Room, material: THREE.Material): THREE.Object3D {
+  const hole = FLOOR_HOLES.find((h) => h.x0 > room.x0 && h.x1 < room.x1 && h.z0 > room.z0 && h.z1 < room.z1);
+  if (!hole) return floorPiece(room, room, material);
+  const around: Rect[] = [
+    { x0: room.x0, x1: room.x1, z0: room.z0, z1: hole.z0 },
+    { x0: room.x0, x1: room.x1, z0: hole.z1, z1: room.z1 },
+    { x0: room.x0, x1: hole.x0, z0: hole.z0, z1: hole.z1 },
+    { x0: hole.x1, x1: room.x1, z0: hole.z0, z1: hole.z1 },
+  ];
+  return group(0, 0, 0, ...around.map((r) => floorPiece(room, r, material)));
+}
+
 function roomSurfaces(room: Room): THREE.Object3D[] {
   const surface = SURFACES[room.id];
   const w = room.x1 - room.x0;
   const d = room.z1 - room.z0;
-  const cx = (room.x0 + room.x1) / 2;
-  const cz = (room.z0 + room.z1) / 2;
   const floorMap = surface.floor();
   floorMap.repeat.set(w / surface.tile, d / surface.tile);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ map: floorMap }));
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.set(cx, 0, cz);
-  floor.receiveShadow = true;
+  const floor = floorOf(room, new THREE.MeshLambertMaterial({ map: floorMap }));
   if (room.outdoor) return [floor];
   const wainscot = surface.wainscot
     ? [...perimeter(room, 0.1, surface.wainscot.height, 0.012, surface.wainscot.color), ...perimeter(room, surface.wainscot.height, surface.wainscot.height + 0.04, 0.03, WAINSCOT_TRIM[room.id] ?? TRIM)]

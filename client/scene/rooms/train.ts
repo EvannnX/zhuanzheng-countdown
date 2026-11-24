@@ -54,7 +54,8 @@ function lowerWall(z: number, inward: number, isOpenSide: boolean): THREE.Object
   const pane = (length: number, mid: number): THREE.Mesh => box(length, windowH, 0.02, glass('#0b1220', isOpenSide ? 0.25 : 0.55), mid, windowY, z - inward * 0.02);
   if (!isOpenSide) {
     const doors = DOOR_XS.flatMap((x) => [-0.33, 0.33].flatMap((o) => [box(0.62, DOOR_HEIGHT, 0.05, shiny('#aeb4ba'), x + o, 0.98, z + inward * 0.03), box(0.36, 0.7, 0.06, glass('#0b1220', 0.85), x + o, 1.4, z + inward * 0.03)]));
-    return [box(LENGTH, WINDOW.sill, 0.08, shiny(STEEL), MID_X, WINDOW.sill / 2, z), pane(LENGTH, MID_X), box(LENGTH, 3, 0.1, '#050506', MID_X, 1.5, z - inward * 0.9), ...doors];
+    // Nothing is painted behind the glass: the tunnel wall, or the far platform, is really out there (client/scene/trainRide.ts).
+    return [box(LENGTH, WINDOW.sill, 0.08, shiny(STEEL), MID_X, WINDOW.sill / 2, z), pane(LENGTH, MID_X), ...doors];
   }
   const jambs = DOOR_XS.flatMap((x) => [-1, 1].map((s) => box(JAMB_WIDTH, windowH, 0.08, shiny(STEEL), x + s * (DOOR_LEAF + JAMB_WIDTH / 2), windowY, z)));
   return [...wallSpans().flatMap((span) => [box(span.length, WINDOW.sill, 0.08, shiny(STEEL), span.mid, WINDOW.sill / 2, z), pane(span.length, span.mid)]), ...jambs];
@@ -96,7 +97,7 @@ function ceilingAndRails(): THREE.Object3D[] {
 }
 
 /** Bucket-seat centres on the south bench segments (clear of the doorways) taken by seated commuters. */
-const RIDER_XS = [400.55, 403.85, 405.35, 407.35, 410.65, 412.65, 414.15, 417.45];
+const RIDER_XS = [400.95, 404, 405.5, 407.5, 410.5, 412.5, 414, 417.1];
 
 /** Commuters who got there first: they fill the south bench and never look up. */
 function riders(): THREE.Object3D[] {

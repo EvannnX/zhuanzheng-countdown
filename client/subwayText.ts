@@ -62,6 +62,6 @@ export function boardRows(station: number, dir: Dir, t: number): BoardRow[] {
 
 /** The sign over the stairs at the west end: where they lead from this station. */
 export function stairsLabel(station: number): string {
-  if (station === OFFICE_STOP) return `↑ ${tr('出口')} EXIT｜${stopLabel(station)}`;
+  if (station === OFFICE_STOP || station === HOME_STOP) return `↑ ${tr('出口')} EXIT｜${stopLabel(station)}`;
   return stairsOpen(station) ? `⇄ ${tr('去对面站台')}` : `✕ ${tr('本站出口关闭')}`;
 }

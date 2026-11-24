@@ -53,6 +53,7 @@ export const SUBWAY: Dictionary = {
   '出站了！等绿灯过马路，从旋转门进鲸跃大厦': 'Out of the station! Wait for the green light, cross, and enter Whale Jump Tower by the revolving door',
   '鲸跃大厦到了！沿站台往西走到头，上楼梯出站': 'Whale Jump Tower! Walk west to the end of the platform and up the stairs',
   '摸鱼湾是换乘站：G 线从这里拐去加班大道，去鲸跃大厦要坐 7 号线': 'Slacker Bay is the junction: the G turns off to Overtime Ave here. Take a 7 for Whale Jump Tower',
+  '又回到街上了。地铁口就在你身后': 'Back on the street. The subway entrance is right behind you',
   '又坐下了。到站按方向键起身': 'Seated again. Press a movement key to stand up at your stop',
   '到了对面站台。这边的车才是往鲸跃大厦去的': 'You are on the other platform. Trains from this side go to Whale Jump Tower',
   '到了对面站台。这边的车开往反方向，想清楚再上': 'You are on the other platform. Trains from this side go the wrong way, so think before boarding',

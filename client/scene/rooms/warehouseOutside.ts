@@ -7,6 +7,7 @@ import { box, cyl, glass, group, pick, rbox, shiny, textPlane, turn } from '../k
 import { anchorTo, decoCrown, suspensionBridge, waterTower } from '../skyline.ts';
 import { facade, seeded } from '../textures.ts';
 import { rowHouse } from '../texturesNyc.ts';
+import { buildVanSurroundings } from '../vanCity.ts';
 import { yardParts } from './warehouseYard.ts';
 
 /** What the dock doors open onto: a quay, the river and a bridge to the east; a truck yard and brick blocks to the west. */
@@ -54,7 +55,8 @@ function farShore(): THREE.Object3D[] {
   return [towers, ...crowns, box(140, 2, 900, '#77736b', FAR_SHORE_X + 68, WATER_Y, MID_Z)];
 }
 
-function east(): THREE.Object3D[] {
+/** East of the warehouse: quay, river, bridge and far bank. The shuttle's town (scene/vanCity.ts) draws the very same pieces. */
+export function riverside(): THREE.Object3D[] {
   const bridge = turn(group(BRIDGE.x, WATER_Y, BRIDGE.z, suspensionBridge(BRIDGE.length, BRIDGE.deck, BRIDGE.tower)), BRIDGE.heading);
   return [
     box(QUAY_X - AREA.x1, 0.2, 80, '#8f8c85', (QUAY_X + AREA.x1) / 2 + 0.1, -0.105, MID_Z),
@@ -95,20 +97,18 @@ export function lorry(length: number, tone: string, cab: string): THREE.Group {
   );
 }
 
-function west(): THREE.Object3D[] {
+/** West of the yard: the truck apron, its fence, the long lorry and the brick blocks behind. Shared with the shuttle's town. */
+export function yardNeighbours(): THREE.Object3D[] {
   const blocks = [[252, 598, 18, 13], [250, 617, 22, 17], [253, 638, 16, 12]].map(([x, z, d, h]) => {
     const m = new THREE.Mesh(towerGeometry(16, h, d), new THREE.MeshLambertMaterial({ map: rowHouse('#7d4a36', '#cbbfa8', 90 + h) }));
     m.position.set(x, h / 2, z);
     return m;
   });
-  const gaps = [(LANE_ZS[0] + LANE_ZS[1]) / 2, (LANE_ZS[1] + LANE_ZS[2]) / 2];
   return [
     box(60, 0.2, 80, '#4a4c50', AREA.x0 - 30.1, -0.105, MID_Z),
     ...LANE_ZS.flatMap((z) => [-0.9, 0.9].map((o) => box(8, 0.006, 0.12, '#facc15', AREA.x0 - 4.2, 0.001, z + o))),
     // The long lorry waits outside the yard's north wall; the staff door is where it used to back up.
     group(AREA.x0 - 1.2, 0, AREA.z0 - 3.6, lorry(11, '#ece8df', '#1e3a8a')),
-    group(AREA.x0 - 1.4, 0, gaps[1], lorry(YARD_LORRY_LENGTH, '#f7c600', '#f7c600')),
-    ...yardParts(false),
     // chain-link fence along the far side of the yard
     box(0.02, 2.2, 80, glass('#9ca3af', 0.28), 272, 1.1, MID_Z),
     box(0.05, 0.05, 80, shiny('#6b7280'), 272, 2.2, MID_Z),
@@ -122,5 +122,7 @@ function west(): THREE.Object3D[] {
 
 /** Baked onto an anchor in the warehouse so the neighbouring places' cells never claim the backdrop. */
 export function warehouseOutside(): THREE.Object3D[] {
-  return anchorTo((AREA.x0 + AREA.x1) / 2, MID_Z, [...east(), ...west()]);
+  const yardLorry = group(AREA.x0 - 1.4, 0, (LANE_ZS[1] + LANE_ZS[2]) / 2, lorry(YARD_LORRY_LENGTH, '#f7c600', '#f7c600'));
+  // The streets the shuttle drove in on stay where they were: the same town, minus the stand-in warehouse.
+  return anchorTo((AREA.x0 + AREA.x1) / 2, MID_Z, [...riverside(), ...yardNeighbours(), yardLorry, ...yardParts(false), buildVanSurroundings()]);
 }

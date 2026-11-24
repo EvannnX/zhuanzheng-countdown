@@ -124,8 +124,8 @@ const isFarTerminal = (station: number): boolean => station === MAIN_END || stat
 /** A station with a platform in each direction (the ends of the line have just one). */
 export const isThrough = (station: number): boolean => station !== HOME_STOP && !isFarTerminal(station);
 
-/** Whether the stairs at the west end of this station lead anywhere: out to the street at the office stop, over to the other platform at a through station. */
-export const stairsOpen = (station: number): boolean => station === OFFICE_STOP || isThrough(station);
+/** Whether the stairs at the west end of this station lead anywhere: up to the street at the home and office stops, over to the other platform at a through station. */
+export const stairsOpen = (station: number): boolean => station === HOME_STOP || station === OFFICE_STOP || isThrough(station);
 
 /** Terminals have a single platform, named after the way trains leave it. */
 export function platformDir(station: number, dir: Dir): Dir {

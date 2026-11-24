@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { angleDiff } from '../../shared/geometry.ts';
 import type { VanView } from '../../shared/protocol.ts';
 import { CROSSINGS, LIGHT, TRAFFIC, lightAt, trafficAt, yawRate } from '../../shared/vanPhysics.ts';
-import type { Crossing } from '../../shared/vanPhysics.ts';
+import type { Crossing, VanInput, VanPose } from '../../shared/vanPhysics.ts';
+import { followFrame, predictFrame } from '../../shared/vanPredict.ts';
 import { ROAD_WIDTH, START_POSE, poseAlong } from '../../shared/vanRoute.ts';
 import { areaById } from '../../shared/world.ts';
 import { STAFF_LOOKS, makeCharacter } from './characters.ts';
@@ -21,20 +21,13 @@ const V = areaById('van');
 const CABIN = { x: (V.x0 + V.x1) / 2, z: (V.z0 + V.z1) / 2 };
 /** The cabin floor rides this far above the road. */
 const ROAD_DROP = 0.55;
-const FOLLOW_RATE = 10;
+/** How far away a cell of the town is still drawn, metres: its walls, and its street dressing. */
+const DRAW = { core: 260, dressing: 150 } as const;
 const WHEEL_LOCK = 2.4;
 const LEAN_PER_G = 0.012;
 const MAX_LEAN = 0.07;
 const WALKERS = 3;
 const LAMPS = { red: '#ef4444', amber: '#facc15', green: '#22c55e', off: '#1c1c1e' } as const;
-
-interface Pose {
-  x: number;
-  z: number;
-  heading: number;
-  speed: number;
-  steer: number;
-}
 
 const params = new URLSearchParams(location.search);
 const numberParam = (name: string): number | null => {
@@ -44,7 +37,7 @@ const numberParam = (name: string): number | null => {
 /** `?view=...&van=0..1` parks the van that share of the way along the route; `&vanT=seconds` sets the trip clock. */
 const PREVIEW = { along: numberParam('van'), clock: numberParam('vanT') ?? 20, side: numberParam('vanSide') ?? 3.2, turn: numberParam('vanTurn') ?? 0 };
 
-function previewPose(): Pose {
+function previewPose(): VanPose {
   if (PREVIEW.along === null) return { ...START_POSE, speed: 0, steer: 0 };
   const at = poseAlong(PREVIEW.along);
   // Keep to the right-hand lane except on the last stretch into the bay.
@@ -122,54 +115,85 @@ function otherTraffic(): { root: THREE.Group; update(since: number): void } {
 
 export interface VanDriveFx {
   readonly root: THREE.Group;
-  /** `t` is the room clock; `van` is the server's word on the shuttle, null before it pulls away. */
-  update(t: number, van: VanView | null): void;
+  /**
+   * `t` is the room clock (for lights and traffic); `van` is the server's word on the shuttle, null before it
+   * pulls away; `wheel` is this player's own steering and pedals when they are the one driving.
+   */
+  update(t: number, van: VanView | null, wheel: VanInput | null): void;
   /** How far the cabin leans in the current corner, radians (positive: thrown to the right). */
   lean(): number;
+  /** Low quality drops the street dressing (shopfronts, lamps, trees). */
+  setDetail(on: boolean): void;
 }
 
+const seconds = (): number => performance.now() / 1000;
+
 export function makeVanDrive(): VanDriveFx {
-  const map = group(0, 0, 0, buildVanCity());
-  map.traverse((node) => void (node.castShadow = false));
+  const city = buildVanCity();
+  const map = group(0, 0, 0, city.root);
   const signals = CROSSINGS.map((c) => ({ c, light: signal(c), people: walkers(c) }));
   const traffic = otherTraffic();
   map.add(traffic.root, ...signals.flatMap((s) => [s.light.root, s.people.root]));
+  map.traverse((node) => void (node.castShadow = false));
   const pivot = group(CABIN.x, -ROAD_DROP, CABIN.z, map);
-  const wheel = steeringWheel();
-  const shown: Pose = previewPose();
-  let last = 0;
+  const wheelModel = steeringWheel();
+  if (PREVIEW.along !== null) document.body.dataset.vanScene = `${city.stats.meshes} meshes, ${city.stats.triangles} triangles`;
+  let shown: VanPose = previewPose();
+  let heard: VanView | null = null;
+  let heardAt = 0;
+  let last = seconds();
   let lean = 0;
+  let detail = true;
 
-  const follow = (target: Pose, dt: number): void => {
-    const k = 1 - Math.exp(-FOLLOW_RATE * dt);
-    // A jump (the trip starting, a tow) is not a movement to smooth over.
-    const snap = Math.hypot(target.x - shown.x, target.z - shown.z) > 12 ? 1 : k;
-    shown.x += (target.x - shown.x) * snap;
-    shown.z += (target.z - shown.z) * snap;
-    shown.heading += angleDiff(target.heading, shown.heading) * snap;
-    shown.speed = target.speed;
-    shown.steer += (target.steer - shown.steer) * k;
+  /** Only the cells round the van are drawn; the dressing gives out sooner than the walls. */
+  const cull = (): void => {
+    for (const cell of city.cells) {
+      const away = Math.hypot(cell.x - shown.x, cell.z - shown.z);
+      cell.core.visible = away < DRAW.core;
+      cell.dressing.visible = detail && away < DRAW.dressing;
+    }
+  };
+
+  /** This frame's van: predicted from the driver's own hands, or the server's carried forward for everybody else. */
+  const advance = (van: VanView | null, wheel: VanInput | null, now: number, dt: number): void => {
+    if (!van) {
+      shown = previewPose();
+      return;
+    }
+    if (van !== heard) {
+      heard = van;
+      heardAt = now;
+    }
+    const age = now - heardAt;
+    const mine = wheel !== null && !van.auto && !van.stalled && !van.parked;
+    shown = mine ? predictFrame(shown, van, age, wheel, dt) : followFrame(shown, van, age, dt);
   };
 
   return {
-    root: group(0, 0, 0, pivot, wheel.root),
-    update(t, van) {
-      const dt = Math.min(0.1, Math.max(0, t - last));
-      last = t;
-      follow(van ?? previewPose(), dt);
+    root: group(0, 0, 0, pivot, wheelModel.root),
+    update(t, van, wheel) {
+      // Frame time comes from this browser's own clock: the room clock is re-synchronised with every snapshot and would stutter.
+      const now = seconds();
+      const dt = Math.min(0.1, Math.max(0, now - last));
+      last = now;
+      advance(van, wheel, now, dt);
       // Turn the town so the van's heading points down the cabin's own forward axis (-z), then slide it under the cabin.
       pivot.rotation.y = Math.PI - shown.heading;
       map.position.set(-shown.x, 0, -shown.z);
+      cull();
       const since = van ? t - van.startedAt : PREVIEW.clock;
       traffic.update(since);
       for (const s of signals) {
         s.light.show(lightAt(s.c, since));
         s.people.update(since, dt);
       }
-      wheel.spin.rotation.z = -shown.steer * WHEEL_LOCK;
+      wheelModel.spin.rotation.z = -shown.steer * WHEEL_LOCK;
       const wanted = Math.max(-MAX_LEAN, Math.min(MAX_LEAN, yawRate(shown.speed, shown.steer) * shown.speed * LEAN_PER_G));
       lean += (wanted - lean) * Math.min(1, dt * 5);
     },
     lean: () => lean,
+    setDetail(on) {
+      detail = on;
+    },
   };
 }

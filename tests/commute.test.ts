@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'vitest';
-import { COMMUTE_SECONDS, HOLD_SECONDS, LIFT_CAPACITY, LIFT_RIDE_SECONDS, VAN_EXIT_SECONDS, VAN_TOW_SECONDS, VAN_WAIT_SECONDS } from '../shared/constants.ts';
-import { AVENUE, CROSSWALK, LANES, LIFT, SIGNAL, laneHit, liftAt, liftCarAt, liftDoorsClose, signalAt, vehiclesAt } from '../shared/hazards.ts';
+import { COMMUTE_SECONDS, HOLD_SECONDS, VAN_EXIT_SECONDS, VAN_TOW_SECONDS, VAN_WAIT_SECONDS } from '../shared/constants.ts';
+import { AVENUE, CROSSWALK, LANES, LIFT, SIGNAL, laneHit, signalAt, vehiclesAt } from '../shared/hazards.ts';
 import { LOBBY_GATE_Z, TOWER_DOOR, TOWER_FACADE_Z, areaAt, stationById } from '../shared/world.ts';
 import { getPrompts } from '../server/sim/prompts.ts';
 import { buildSnapshots } from '../server/sim/snapshot.ts';
 import { addPlayer, createGame, patchPlayer } from '../server/sim/state.ts';
 import type { GameState, Player } from '../server/sim/state.ts';
 import { applyCommand, startDay, step } from '../server/sim/step.ts';
+import { boardLift, takeLift } from './liftWalk.ts';
 import { subwayToPlaza } from './subwayWalk.ts';
 
 const DT = 0.05;
@@ -47,16 +48,6 @@ function badgeIn(s0: GameState, pid: string): GameState {
   return s;
 }
 
-/** Wait for the next lift that has room, at the right door, and step in. */
-function rideLift(s0: GameState, pid: string, down = false): GameState {
-  let s = s0;
-  for (let i = 0; i < 2000 && s.players[pid].stage !== 'lift'; i++) {
-    const target = down ? 'lift12' : `lift${liftAt(s.time).door}`;
-    s = step(press(at(s, pid, target), pid, 'lift', target), DT);
-  }
-  return s;
-}
-
 describe('the avenue', () => {
   test('traffic waiting at the red light leaves the crossing clear in every lane', () => {
     const lanes = LANES.filter((l) => l.area === 'plaza');
@@ -67,7 +58,7 @@ describe('the avenue', () => {
       for (const l of lanes) {
         const blocked = vehiclesAt(l, t).some((x) => x + l.length / 2 > CROSSWALK.x0 && x - l.length / 2 < CROSSWALK.x1);
         expect(blocked, `${l.id} cycle ${cycle}`).toBe(false);
-        expect(vehiclesAt(l, t)).toEqual(vehiclesAt(l, t + 3));
+        // The queue behind the line stands still; whatever had already passed it drives on (tests/signalTraffic.test.ts).
       }
     }
   });
@@ -110,73 +101,12 @@ describe('tower lobby', () => {
   });
 
   test('the lifts are closed to anyone who has not swiped', () => {
-    const s = at({ ...morning(1), time: LIFT.arrive + 1 }, 'p1', 'lift0', { stage: 'lobby' });
+    const s = at({ ...morning(1), time: 1 }, 'p1', 'lift0', { stage: 'lobby' });
     expect(getPrompts(s, s.players.p1).find((q) => q.act === 'lift')?.disabled).toBe(true);
   });
 });
 
-describe('lifts', () => {
-  const waiting = (players: number, time: number): GameState => everyone({ ...morning(players), time }, (acc, id) => at(acc, id, `lift${liftAt(time).door}`, { stage: 'lobby', badged: true }));
-
-  test('a lift takes a limited number of people; the rest wait for the next one', () => {
-    let s = waiting(5, LIFT.arrive + 0.5);
-    for (const id of ids(s)) s = press(s, id, 'lift', 'lift0');
-
-    const aboard = ids(s).filter((id) => s.players[id].stage === 'lift');
-    expect(aboard).toHaveLength(LIFT_CAPACITY);
-    const left = s.players.p5;
-    expect(left.stage).toBe('lobby');
-    expect(getPrompts(s, left).find((q) => q.act === 'lift')?.label).toContain('满员');
-    expect(rideLift(s, 'p5').players.p5.cohort).not.toBe(s.players.p1.cohort);
-  });
-
-  test('everyone in the same lift reaches their desk at the same moment', () => {
-    let s = waiting(2, LIFT.arrive + 0.2);
-    s = press(s, 'p1', 'lift', 'lift0');
-    s = press(runUntil(s, LIFT.open - 0.3), 'p2', 'lift', 'lift0');
-    const arrival = liftDoorsClose(0) + LIFT_RIDE_SECONDS;
-
-    s = runUntil(s, arrival - 0.3);
-    expect([s.players.p1.stage, s.players.p2.stage]).toEqual(['lift', 'lift']);
-    expect(areaAt(s.players.p1)).toBe('lift');
-    s = runUntil(s, arrival + 0.2);
-    expect([s.players.p1.stage, s.players.p2.stage]).toEqual(['work', 'work']);
-    expect(heard(s, '第一个到公司')).toBe(true);
-  });
-
-  test('a closed lift, or the wrong door, cannot be entered; the prompt says which floor it is stuck on', () => {
-    const closed = waiting(1, LIFT.open + 1);
-    const wrongDoor = at(waiting(1, LIFT.arrive + 0.5), 'p1', 'lift1');
-    expect(getPrompts(closed, closed.players.p1).find((q) => q.act === 'lift')).toMatchObject({ disabled: true, label: expect.stringContaining('楼') });
-    expect(getPrompts(wrongDoor, wrongDoor.players.p1).find((q) => q.act === 'lift')?.disabled).toBe(true);
-    expect(press(closed, 'p1', 'lift', `lift${liftAt(closed.time).door}`).players.p1.stage).toBe('lobby');
-  });
-
-  test('when the director jumps the queue only one intern fits', () => {
-    const time = 2 * LIFT.period + LIFT.arrive + 0.5;
-    let s = waiting(2, time);
-    for (const id of ids(s)) s = press(s, id, 'lift', `lift${liftAt(time).door}`);
-    expect(ids(s).filter((id) => s.players[id].stage === 'lift')).toEqual(['p1']);
-    expect(getPrompts(s, s.players.p2).find((q) => q.act === 'lift')?.label).toContain('插队');
-  });
-
-  test('one lift has gone before the next opens, and the car stops on the way with a crowd outside', () => {
-    expect(LIFT.open + LIFT_RIDE_SECONDS).toBeLessThanOrEqual(LIFT.period + LIFT.arrive);
-    const ride = Array.from({ length: 70 }, (_, i) => liftCarAt(LIFT.open + (i * LIFT_RIDE_SECONDS) / 70, LIFT_RIDE_SECONDS));
-    const floors = ride.map((r) => r.floor);
-    expect(floors[0]).toBe(1);
-    expect(Math.max(...floors)).toBeGreaterThanOrEqual(LIFT.floors - 1);
-    expect(floors.every((f, i) => i === 0 || f >= floors[i - 1])).toBe(true);
-    expect(ride.some((r) => r.crowd && r.doorsOpen)).toBe(true);
-    expect(liftCarAt(LIFT.open - LIFT.period / 2 + 0.1, LIFT_RIDE_SECONDS, true).floor).toBe(LIFT.floors);
-  });
-
-  test('riders overhear small talk on the way up', () => {
-    let s = waiting(1, LIFT.arrive + 0.5);
-    s = runUntil(press(s, 'p1', 'lift', 'lift0'), liftDoorsClose(0) + LIFT_RIDE_SECONDS - 0.2);
-    expect(s.players.p1.rideTalks).toBe(2);
-  });
-});
+// The lift rules have their own file: tests/lift.test.ts.
 
 /** Take a lone intern from the platform to the 12th floor by the book. */
 function soloToTwelfth(s0: GameState): GameState {
@@ -185,8 +115,7 @@ function soloToTwelfth(s0: GameState): GameState {
   expect(s.players.p1.stage).toBe('plaza');
   s = step(put(s, 'p1', { x: 515, z: TOWER_FACADE_Z + 1 }), DT);
   expect(s.players.p1.stage).toBe('lobby');
-  s = rideLift(badgeIn(s, 'p1'), 'p1');
-  return runUntil(s, s.players.p1.rideEndsAt + 0.1);
+  return takeLift(badgeIn(s, 'p1'), 'p1', LIFT.ground, LIFT.office);
 }
 
 describe('whole journeys', () => {
@@ -206,9 +135,9 @@ describe('whole journeys', () => {
 
     s = run(press(at(s, 'p1', 'bossdesk'), 'p1', 'slip', 'bossdesk'), HOLD_SECONDS.slip + 0.1);
     expect(s.players.p1.hasSlip).toBe(true);
-    s = rideLift(s, 'p1', true);
+    s = boardLift(s, 'p1', LIFT.office);
     expect(s.players.p1.liftDown).toBe(true);
-    s = runUntil(s, s.players.p1.rideEndsAt + 0.1);
+    s = takeLift(s, 'p1', LIFT.office, LIFT.ground);
     expect(s.players.p1.stage).toBe('depart');
     expect(areaAt(s.players.p1)).toBe('plaza');
 

@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'vitest';
+import { LIFT } from '../shared/hazards.ts';
+import { takeLift } from './liftWalk.ts';
 import { COMMUTE_SECONDS, MAX_WARNINGS, RECRUIT_FILM_SECONDS, SUMMARY_SECONDS } from '../shared/constants.ts';
 import { stationById } from '../shared/world.ts';
 import { arrive } from '../server/sim/commute.ts';
@@ -85,9 +87,9 @@ describe('a supervisor commutes like everyone else', () => {
 
   test('the lift lets a supervisor out on the office floor, where the powers are back', () => {
     const s: GameState = { ...dayAfterSacking(), site: 'office' };
-    const riding = patchPlayer(s, 'p2', { stage: 'lift', cohort: 'liftup:1', rideStartsAt: s.time, rideEndsAt: s.time + 1, rideTalks: 99 });
+    const riding = patchPlayer(s, 'p2', { stage: 'lobby', badged: true });
 
-    const out = run(riding, 1.2);
+    const out = takeLift(riding, 'p2', LIFT.ground, LIFT.office);
 
     expect(out.players.p2.stage).toBe('work');
     expect(out.players.p2.tasks).toEqual([]);

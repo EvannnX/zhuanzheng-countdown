@@ -3,8 +3,9 @@ import { dist, yawTo } from '../../shared/geometry.ts';
 import type { Vec } from '../../shared/geometry.ts';
 import { findPath } from '../../shared/nav.ts';
 import { CLEANER_SPEED, DRILL_POINTS, MEETING_POINTS, NPC_NAMES, NPC_SIGHT, PATROL, WAREHOUSE_PATROL } from '../../shared/world.ts';
-import { award, roll, say, warn } from './state.ts';
+import { award, playerList, roll, say, warn } from './state.ts';
 import type { GameState, Npc } from './state.ts';
+import { NPC_TARGET } from './tasks.ts';
 
 const RETRY_SECONDS = 1;
 
@@ -52,6 +53,9 @@ function tickNpc(s0: GameState, index: number, dt: number): GameState {
   if (s0.npcs[index].id === 'zhang') return s0;
   const s = tickChase(s0, index) ?? s0;
   const npc = s.npcs[index];
+  // Somebody is getting this person's signature: stand still and face them until it is done.
+  const visitor = npc.chase ? undefined : playerList(s).find((p) => p.busy !== null && p.busy.kind !== 'slack' && p.busy.target === `${NPC_TARGET}${npc.id}`);
+  if (visitor) return setNpc(s, index, { path: [], yaw: yawTo(npc, visitor), waitUntil: s.time + NPC_WAIT_SECONDS });
 
   if (npc.path.length > 0) {
     const target = npc.path[0];

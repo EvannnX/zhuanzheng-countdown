@@ -1,6 +1,6 @@
 import { MAX_ENERGY, SEAT_ENERGY } from '../../shared/constants.ts';
 import { TRAIN } from '../../shared/hazards.ts';
-import { alightingDoor, boardingDoor, carEntry, footFromStairs, footFromStreet, inStationStairs, inStreetWell, platformLanding, plazaFromStairs } from '../../shared/subwayGeometry.ts';
+import { alightingDoor, boardingDoor, carEntry, footFromStairs, footFromStreet, inStationStairs, inStreetWell, platformLanding, plazaFromStairs, streetFromStairs } from '../../shared/subwayGeometry.ts';
 import { BRANCH_END, FORK_STOP, HOME_STOP, MAIN_END, OFFICE_STOP, STOPS, cycleOf, destinationOf, platformAt, platformDir, rideAt, stairsOpen, visit } from '../../shared/subwayLines.ts';
 import type { Dir, Ride, ServiceId, Visit } from '../../shared/subwayLines.ts';
 import { STATIONS } from '../../shared/world.ts';
@@ -94,6 +94,12 @@ function leaveStation(s: GameState, p: Player): GameState {
   return say(out, p.id, '出站了！等绿灯过马路，从旋转门进鲸跃大厦', 'alert');
 }
 
+/** Back up the stairs you came down: onto the street at home again. */
+function backToStreet(s: GameState, p: Player): GameState {
+  const out = patchPlayer(teleport(s, p.id, streetFromStairs(p)), p.id, { stage: 'street', cohort: null, seat: null });
+  return say(out, p.id, '又回到街上了。地铁口就在你身后', 'info');
+}
+
 /** Up and over to the platform for the other direction of the same station. */
 function crossOver(s: GameState, p: Player): GameState {
   const dir: Dir = p.lineDir === 'out' ? 'back' : 'out';
@@ -106,6 +112,7 @@ function tickStairs(s: GameState): GameState {
     const p = acc.players[p0.id];
     if (p.stage === 'street' && !p.busy && inStreetWell(p)) return goDown(acc, p);
     if (p.stage !== 'subway' || !inStationStairs(p) || !stairsOpen(p.stop)) return acc;
+    if (p.stop === HOME_STOP) return backToStreet(acc, p);
     return p.stop === OFFICE_STOP ? leaveStation(acc, p) : crossOver(acc, p);
   }, s);
 }

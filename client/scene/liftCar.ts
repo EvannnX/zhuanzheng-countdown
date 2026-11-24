@@ -1,7 +1,10 @@
 import * as THREE from 'three';
+import { LIFT } from '../../shared/hazards.ts';
+import type { LiftCarState } from '../../shared/hazards.ts';
 import type { LiftBank } from '../../shared/liftDoors.ts';
+import { LIFT_DOOR } from '../../shared/world.ts';
 import { NPC_LOOKS, STAFF_LOOKS, makeCharacter } from './characters.ts';
-import { box, cyl, glow, group, shiny, textPlane, turn } from './kit.ts';
+import { box, cyl, glow, group, rbox, shiny, textPlane, turn } from './kit.ts';
 import type { Paint } from './kit.ts';
 
 const SLIDE_RATE = 0.2;
@@ -91,27 +94,71 @@ export function standInCar(x: number, wallZ: number, width: number, doorWidth: n
   };
 }
 
-export interface LiftBankFx {
-  readonly root: THREE.Group;
-  /** Open door `open` (-1: all shut) and say whether the director is in the car behind it. */
-  update(open: number, boss: boolean): void;
+const DIGITS = { bg: '#050505', fg: '#fb923c' };
+const FRONT = { jamb: 0.18, head: 0.2, signY: 2.46, panelDx: LIFT_DOOR.width / 2 + 0.42 } as const;
+const PLATE = '#3b3f46';
+
+export interface FloorIndicator {
+  readonly mesh: THREE.Mesh;
+  show(floor: number): void;
 }
 
-/** A row of lift doors in a wall, each with a car interior behind it that is drawn only while the door is ajar. */
-export function liftBankFx(bank: LiftBank, floor: string, leaf: Paint = shiny('#aeb4ba'), dress: (leaf: THREE.Mesh, side: number) => void = () => undefined): LiftBankFx {
-  const doors = bank.xs.map((x) => slidingDoor(x, bank.z, bank.width, bank.height, leaf));
-  doors.forEach((door) => door.leaves.forEach((mesh, i) => dress(mesh, i === 0 ? -1 : 1)));
-  const pitch = Math.min(...bank.xs.slice(1).map((x, i) => x - bank.xs[i]));
-  const width = Math.min(CAR.width, pitch - CAR_GAP);
-  const cars = bank.xs.map((x) => standInCar(x, bank.z, width, bank.width, bank.height, floor));
+/** A floor indicator: one plane whose face is swapped between pre-drawn numbers. The same display is used on every floor and in the cars. */
+export function floorIndicator(w = 0.6, h = 0.24): FloorIndicator {
+  const faces = Array.from({ length: LIFT.floors }, (_, i) => textPlane(`${i + 1}`, w, h, DIGITS).material);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), faces[0]);
+  return { mesh, show: (floor) => void (mesh.material = faces[Math.max(1, Math.min(LIFT.floors, floor)) - 1]) };
+}
+
+/**
+ * The landing side of one lift, identical on every floor: steel frame, the
+ * indicator's housing, the lift's number and the call panel on its right.
+ * `face` is the z of the wall surface; the room is on the -z side.
+ */
+export function liftFront(x: number, face: number, index: number): THREE.Object3D[] {
+  const { width, height } = LIFT_DOOR;
+  const name = turn(textPlane(`${index + 1} 号梯`, 0.44, 0.18, { bg: PLATE, fg: '#ffffff' }), Math.PI);
+  name.position.set(x - 0.62, FRONT.signY, face - 0.05);
+  return [
+    ...[-1, 1].map((s) => box(FRONT.jamb, height + FRONT.head, 0.08, shiny(STEEL), x + (s * (width + FRONT.jamb)) / 2, (height + FRONT.head) / 2, face - 0.02)),
+    box(width + FRONT.jamb * 2, FRONT.head, 0.08, shiny(STEEL), x, height + FRONT.head / 2, face - 0.02),
+    box(0.7, 0.3, 0.05, '#050505', x, FRONT.signY, face - 0.05),
+    name,
+    rbox(0.14, 0.3, 0.03, shiny(STEEL), x + FRONT.panelDx, 1.15, face - 0.02, 0.01),
+    ...[0.07, -0.07].map((dy, i) => cyl(0.03, 0.03, 0.012, glow(i === 0 ? '#fb923c' : '#52525b'), x + FRONT.panelDx, 1.15 + dy, face - 0.04, 12).rotateX(Math.PI / 2)),
+  ];
+}
+
+/** The live number in a front's indicator housing. */
+export function frontIndicator(x: number, face: number): FloorIndicator {
+  const sign = floorIndicator();
+  sign.mesh.rotation.y = Math.PI;
+  sign.mesh.position.set(x, FRONT.signY, face - 0.08);
+  return sign;
+}
+
+export interface LiftBankFx {
+  readonly root: THREE.Group;
+  /** `states[i]` is the car behind door i; its door stands open while that car is stopped at `floor`. */
+  update(states: readonly LiftCarState[], floor: number, boss: (state: LiftCarState) => boolean): void;
+}
+
+/** A row of lift doors in a wall, each with its indicator and a car interior behind it that is drawn only while the door is ajar. */
+export function liftBankFx(bank: LiftBank, face: number, floorLabel: string): LiftBankFx {
+  const doors = bank.xs.map((x) => slidingDoor(x, bank.z, bank.width, bank.height));
+  const pitch = Math.min(CAR.width + CAR_GAP, ...bank.xs.slice(1).map((x, i) => x - bank.xs[i]));
+  const cars = bank.xs.map((x) => standInCar(x, bank.z, pitch - CAR_GAP, bank.width, bank.height, floorLabel));
+  const signs = bank.xs.map((x) => frontIndicator(x, face));
   for (const car of cars) car.root.visible = false;
   return {
-    root: group(0, 0, 0, ...doors.flatMap((d) => d.leaves), ...cars.map((c) => c.root)),
-    update(open, boss) {
+    root: group(0, 0, 0, ...doors.flatMap((d) => d.leaves), ...cars.map((c) => c.root), ...signs.map((sign) => sign.mesh)),
+    update(states, floor, boss) {
       doors.forEach((door, i) => {
-        const ajar = door.set(open === i ? 1 : 0) > AJAR;
-        cars[i].root.visible = ajar;
-        if (open === i) cars[i].setRiders(boss);
+        const state = states[i];
+        const isHere = state.doorsOpen && LIFT.route[state.stop] === floor;
+        cars[i].root.visible = door.set(isHere ? 1 : 0) > AJAR;
+        if (isHere) cars[i].setRiders(boss(state));
+        signs[i].show(state.floor);
       });
     },
   };

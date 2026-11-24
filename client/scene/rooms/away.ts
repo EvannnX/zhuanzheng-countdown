@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { ROADS } from '../../../shared/hazards.ts';
 import { areaById } from '../../../shared/world.ts';
+import { walkUpSkin } from '../cityKit.ts';
 import { towerGeometry } from '../exterior.ts';
 import { ball, box, cyl, glass, glow, group, pick, rbox, shiny, textPlane, turn } from '../kit.ts';
 import { DARK, STEEL, WHITE, WOOD, at, bin, plant, stool } from '../parts.ts';
 import { hang } from '../shell.ts';
-import { facade } from '../textures.ts';
 import { nycStreet } from './streetNyc.ts';
 import { warehouse } from './warehouse.ts';
 import type { Builder, RoomArt } from './types.ts';
@@ -45,7 +45,8 @@ const busStop: Builder = (w, d) => {
 
 // ---------------------------------------------------------------- dressing
 function streetDecor(): THREE.Object3D[] {
-  const material = new THREE.MeshLambertMaterial({ map: facade('#8f5b45', '#27333f', 71) });
+  // The same brick walk-ups the flat's windows look out on (scene/cityKit.ts).
+  const material = walkUpSkin();
   const block = (x0: number, z0: number, x1: number, z1: number, h: number): THREE.Mesh => {
     const m = new THREE.Mesh(towerGeometry(x1 - x0, h, z1 - z0), material);
     m.position.set((x0 + x1) / 2, h / 2, (z0 + z1) / 2);

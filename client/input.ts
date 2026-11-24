@@ -1,5 +1,6 @@
 const SENSITIVITY = 0.0022;
 const MAX_PITCH = 1.35;
+const RELEASE_CHECK_MS = 250;
 
 export interface Input {
   /** Camera yaw/pitch in three.js terms (yaw 0 looks down -z). */
@@ -10,13 +11,14 @@ export interface Input {
   axes(): { forward: number; right: number };
 }
 
-export function createInput(canvas: HTMLCanvasElement, onKey: (key: string) => void): Input {
+/** `canLock` says whether the mouse may be captured right now: never on menus, where the cursor is needed. */
+export function createInput(canvas: HTMLCanvasElement, onKey: (key: string) => void, canLock: () => boolean): Input {
   const down = new Set<string>();
   const look = { yaw: 0, pitch: 0 };
   const isLocked = (): boolean => document.pointerLockElement === canvas;
 
   canvas.addEventListener('click', () => {
-    if (isLocked()) return;
+    if (isLocked() || !canLock()) return;
     canvas.requestPointerLock()?.catch?.((err: unknown) => console.warn('Pointer lock refused', err));
   });
   document.addEventListener('mousemove', (event) => {
@@ -32,6 +34,10 @@ export function createInput(canvas: HTMLCanvasElement, onKey: (key: string) => v
   });
   window.addEventListener('keyup', (event) => down.delete(event.code));
   window.addEventListener('blur', () => down.clear());
+  // Leaving the game for a menu hands the cursor back at once.
+  window.setInterval(() => {
+    if (isLocked() && !canLock()) document.exitPointerLock();
+  }, RELEASE_CHECK_MS);
 
   const axis = (plus: string[], minus: string[]): number =>
     Number(plus.some((c) => down.has(c))) - Number(minus.some((c) => down.has(c)));

@@ -1,8 +1,8 @@
 import type { Vec } from '../shared/geometry.ts';
 import type { Stage } from '../shared/protocol.ts';
-import { STAIRS_GATE, inStationStairs, inStreetWell, seenFromCar, seenFromPlatform } from '../shared/subwayGeometry.ts';
-import { OFFICE_STOP, stairsOpen } from '../shared/subwayLines.ts';
-import { areaAt, nearestArea } from '../shared/world.ts';
+import { CAR_STEP, STAIRS_GATE, inStationStairs, inStreetWell, seenFromCar, seenFromPlatform } from '../shared/subwayGeometry.ts';
+import { HOME_STOP, OFFICE_STOP, stairsOpen } from '../shared/subwayLines.ts';
+import { PLAZA_WELL, STREET_WELL, areaAt, nearestArea } from '../shared/world.ts';
 import { FLIGHT } from './scene/rooms/subwayStairs.ts';
 
 /**
@@ -55,14 +55,17 @@ export interface Passages {
 
 const DARK = '#050506';
 const DAYLIGHT = '#f4f8fb';
-const LOOK = { south: Math.PI, east: -Math.PI / 2, west: Math.PI / 2 } as const;
+const LOOK = { north: 0, south: Math.PI, east: -Math.PI / 2, west: Math.PI / 2 } as const;
 const STEP = { rise: 0.18, run: 0.3 } as const;
 /** How many steps of the station flight the camera actually walks: the rest is behind the veil. */
 const STEPS_WALKED = 14;
-const STREET_SINK = { metres: 1.1, forward: 1.3, seconds: 0.55 } as const;
+/** The street stairwell's visible steps (client/scene/rooms/subway.ts builds them with the same rise and run). */
+const WELL_SLOPE = STEP.rise / STEP.run;
+const STREET_SINK = { forward: 1.6, seconds: 0.6 } as const;
 const FLIGHT_SECONDS = 1.05;
 const FOOT_SECONDS = 0.28;
-const PLAZA_RISE = { metres: 1, back: 1.7, seconds: 0.65 } as const;
+/** Coming up out of a street stairwell: this far down its steps to start with, then a stride out onto the pavement. */
+const WELL_RISE = { inside: 1.7, seconds: 0.7, outSeconds: 0.25 } as const;
 const DOOR_STEP = { seconds: 0.42, veil: 0.45 } as const;
 /** How long the camera waits behind the veil for the server before giving the player back. */
 const HOLD_LIMIT = 1.5;
@@ -76,7 +79,7 @@ const flat = (p: Vec): Pose => ({ x: p.x, lift: 0, z: p.z });
 const onFlight = (steps: number, z: number): Pose => ({ x: FLIGHT.footX - STEP.run * steps, lift: STEP.rise * steps, z });
 
 /** Sinking into the street stairwell, into the dark. */
-const streetLead = (pos: Vec): Leg[] => [{ seconds: STREET_SINK.seconds, from: flat(pos), to: { x: pos.x, lift: -STREET_SINK.metres, z: pos.z + STREET_SINK.forward }, veil: [0, 1], color: DARK, yaw: LOOK.south, pitch: -0.4 }];
+const streetLead = (pos: Vec): Leg[] => [{ seconds: STREET_SINK.seconds, from: flat(pos), to: { x: pos.x, lift: -(pos.z + STREET_SINK.forward - STREET_WELL.z0) * WELL_SLOPE, z: pos.z + STREET_SINK.forward }, veil: [0, 1], color: DARK, yaw: LOOK.south, pitch: -0.4 }];
 
 /** Down the station flight to the foot of the stairs, out of the dark into the concourse. */
 const flightDown = (to: Vec): Leg[] => [
@@ -90,11 +93,19 @@ const flightUp = (pos: Vec, color: string): Leg[] => [
   { seconds: FLIGHT_SECONDS, from: onFlight(0, pos.z), to: onFlight(STEPS_WALKED, pos.z), veil: [0, 1], color, yaw: LOOK.west, pitch: 0.3 },
 ];
 
-/** The last steps up out of the stairwell on the avenue. */
-const plazaRise = (to: Vec): Leg[] => [{ seconds: PLAZA_RISE.seconds, from: { x: to.x, lift: -PLAZA_RISE.metres, z: to.z - PLAZA_RISE.back }, to: flat(to), veil: [1, 0], color: DAYLIGHT, yaw: LOOK.south, pitch: 0 }];
+/** The last steps up out of a street stairwell whose mouth is at `mouthZ`, walking in direction `heading` (+1 south, -1 north). */
+function wellRise(to: Vec, mouthZ: number, heading: 1 | -1): Leg[] {
+  const yaw = heading === 1 ? LOOK.south : LOOK.north;
+  const mouth: Pose = { x: to.x, lift: 0, z: mouthZ };
+  const below: Pose = { x: to.x, lift: -WELL_RISE.inside * WELL_SLOPE, z: mouthZ - heading * WELL_RISE.inside };
+  return [
+    { seconds: WELL_RISE.seconds, from: below, to: mouth, veil: [1, 0], color: DAYLIGHT, yaw, pitch: 0.15 },
+    { seconds: WELL_RISE.outSeconds, from: mouth, to: flat(to), veil: [0, 0], color: DAYLIGHT, yaw, pitch: 0 },
+  ];
+}
 
 /** One stride through a doorway, from where you stood (seen from the new side) to where you now stand. */
-const doorStep = (from: Vec, to: Vec): Leg[] => [{ seconds: DOOR_STEP.seconds, from: flat(from), to: flat(to), veil: [DOOR_STEP.veil, 0], color: DARK }];
+const doorStep = (from: Vec, to: Vec, stepUp: number): Leg[] => [{ seconds: DOOR_STEP.seconds, from: { x: from.x, lift: -stepUp, z: from.z }, to: flat(to), veil: [DOOR_STEP.veil, 0], color: DARK }];
 
 function makeVeil(): HTMLElement {
   const veil = document.createElement('div');
@@ -106,9 +117,10 @@ function makeVeil(): HTMLElement {
 function legsFor(from: Vec, to: Vec): { legs: Leg[]; keepsHeading: boolean } | null {
   const was = nearestArea(from);
   const now = areaAt(to);
-  if (was === 'subway' && now === 'train') return { legs: doorStep(seenFromCar(from, to), to), keepsHeading: true };
-  if (was === 'train' && now === 'subway') return { legs: doorStep(seenFromPlatform(from, to), to), keepsHeading: true };
-  if (was === 'subway' && now === 'plaza') return { legs: plazaRise(to), keepsHeading: false };
+  if (was === 'subway' && now === 'train') return { legs: doorStep(seenFromCar(from), to, CAR_STEP), keepsHeading: true };
+  if (was === 'train' && now === 'subway') return { legs: doorStep(seenFromPlatform(from), to, -CAR_STEP), keepsHeading: true };
+  if (was === 'subway' && now === 'plaza') return { legs: wellRise(to, PLAZA_WELL.z1, 1), keepsHeading: false };
+  if (was === 'subway' && now === 'street') return { legs: wellRise(to, STREET_WELL.z0, -1), keepsHeading: false };
   const atFoot = now === 'subway' && to.x < FOOT_ZONE_X;
   if (atFoot && (was === 'street' || (was === 'subway' && from.x < FOOT_ZONE_X))) return { legs: flightDown(to), keepsHeading: false };
   return null;
@@ -148,7 +160,7 @@ export function createPassages(): Passages {
     watch(pos, stage, stop) {
       if (legs.length > 0 || retryIn > 0) return;
       if (stage === 'street' && inStreetWell(pos)) start(streetLead(pos), true);
-      else if (stage === 'subway' && inStationStairs(pos) && stairsOpen(stop)) start(flightUp(pos, stop === OFFICE_STOP ? DAYLIGHT : DARK), true);
+      else if (stage === 'subway' && inStationStairs(pos) && stairsOpen(stop)) start(flightUp(pos, stop === OFFICE_STOP || stop === HOME_STOP ? DAYLIGHT : DARK), true);
     },
     arrive(from, to) {
       const next = legsFor(from, to);

@@ -14,7 +14,8 @@ const STEEL = '#6b7280';
 const FENCE_HEIGHT = 2.2;
 /** The gate in the south fence that the service road comes through. */
 export const YARD_GATE = { x0: Y.x0, x1: Y.x0 + 6 } as const;
-const BAY = { halfWidth: 1.5, front: YARD_VAN.z - 3.1, back: YARD_VAN.z + 3.2 } as const;
+/** Painted as wide and as long as the parking rule in shared/vanRoute.ts allows, so what looks inside is inside. */
+const BAY = { halfWidth: 2.6, front: YARD_VAN.z - 3.1, back: YARD_VAN.z + 6.6 } as const;
 const PAINT_Y = 0.012;
 const WALKWAY_Z = 608.5;
 
@@ -53,7 +54,7 @@ function bay(): THREE.Object3D[] {
     ...[-1, 1].map((s) => paint(0.14, length, HAZARD, x + s * BAY.halfWidth, mid)),
     paint(BAY.halfWidth * 2 + 0.14, 0.14, HAZARD, x, BAY.front),
     paint(BAY.halfWidth * 2 + 0.14, 0.14, HAZARD, x, BAY.back),
-    ...[-0.9, -0.3, 0.3, 0.9].map((o) => paint(0.12, 1, HAZARD, x + o, BAY.front + 0.55, 0.6)),
+    ...[-1.8, -0.9, 0, 0.9, 1.8].map((o) => paint(0.12, 1, HAZARD, x + o, BAY.front + 0.55, 0.6)),
     box(BAY.halfWidth * 2 - 0.3, 0.14, 0.2, HAZARD, x, 0.07, BAY.front - 0.35),
     label,
   ];

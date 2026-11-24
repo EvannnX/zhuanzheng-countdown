@@ -24,7 +24,7 @@ import { contactShadow } from './textures.ts';
 const ROOM_ART: readonly RoomArt[] = [office, meeting, director, pantry, print, restroom, lobby, outdoor, away, home, subway, train, plaza, towerLobby, elevator, van];
 const BUILDERS: Readonly<Record<string, Builder>> = Object.assign({}, ...ROOM_ART.map((r) => r.builders));
 const ROTATION: Record<Face, number> = { s: 0, e: Math.PI / 2, n: Math.PI, w: -Math.PI / 2 };
-const NO_SHADOW_KINDS = ['partition', 'stallFront', 'parasol', 'homeWall', 'carBench', 'doorJamb', 'lobbyRail'];
+const NO_SHADOW_KINDS = ['subwayEntrance', 'partition', 'stallFront', 'parasol', 'homeWall', 'carBench', 'doorJamb', 'lobbyRail'];
 const SHADOW_MARGIN = 0.5;
 const RACK = { x: 17.3 - 0.46, z: 24 };
 

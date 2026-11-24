@@ -118,29 +118,29 @@ export interface CrateView {
   readonly carried: boolean;
   /** The two ends being held, when it is carried. */
   readonly holders: readonly string[];
-  /** How far it leans, -1..1. */
-  readonly tilt: number;
+  /** Station it is going to. */
+  readonly dest: string;
   readonly dents: number;
 }
 
 /**
- * A two-person carry in progress. Both partners are sent this very same
- * object, so their bars can never disagree.
+ * A two-person carry in progress: each carrier walks on their own feet, tied to
+ * the other by the crate between them, so it only gets anywhere when both walk.
+ * Both partners are sent this very same object, so their screens can never disagree.
  */
 export interface CarryView {
   readonly crateId: string;
   /** The carriers, in the order of `grips`. A lone carrier (single-player) leaves the second slot empty. */
   readonly holders: readonly [string, string | null];
-  /** Each carrier's end: 0 is level, beyond ±1 it is slipping. */
-  readonly grips: readonly [number, number];
-  /** 0..1: at 1 the crate hits the floor. */
-  readonly strain: number;
+  /** Who is on the move right now, per carrier. */
+  readonly walking: readonly [boolean, boolean];
+  /** Metres between the two carriers, and whether that is as far apart as the crate lets them get. */
+  readonly gap: number;
+  readonly taut: boolean;
   /** Share of the way from where it was first picked up to where it is going. */
   readonly progress: number;
   /** Station the crate has to reach. */
   readonly dest: string;
-  /** Metres between the two carriers. */
-  readonly gap: number;
   readonly reward: number;
 }
 
@@ -167,6 +167,8 @@ export interface YouView {
   /** Seconds until the train or lift you stand in shuts its doors and leaves; 0 once it has, or when you are in neither. */
   readonly departIn: number;
   /** Subway: the station whose platform you are on (stage 'subway') and the train you ride (stage 'train'); see shared/subwayLines.ts. */
+  /** In the lift area: which car, the floor whose landing you stand on (0 while riding in the car) and the floor you want. */
+  readonly lift: { readonly car: number; readonly floor: number; readonly goal: number } | null;
   readonly metro: { readonly stop: number; readonly dir: 'out' | 'back'; readonly run: number };
   /** Punctuality is settled: the morning countdown no longer applies. */
   readonly clockedIn: boolean;
@@ -236,8 +238,6 @@ export type Command =
   | { readonly t: 'buy'; readonly item: ShopItemId }
   /** The shuttle driver's wheel and pedals, each -1..1. */
   | { readonly t: 'drv'; readonly steer: number; readonly gas: number }
-  /** Which way a carrier is pushing their end of the crate. */
-  | { readonly t: 'bal'; readonly dir: -1 | 0 | 1 }
   | { readonly t: 'start' }
   | { readonly t: 'restart' };
 
@@ -294,8 +294,6 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       return typeof m.ok === 'boolean' ? { t: 'mg', ok: m.ok } : null;
     case 'drv':
       return isNum(m.steer) && isNum(m.gas) ? { t: 'drv', steer: unit(m.steer), gas: unit(m.gas) } : null;
-    case 'bal':
-      return m.dir === -1 || m.dir === 0 || m.dir === 1 ? { t: 'bal', dir: m.dir } : null;
     case 'buy':
       return SHOP.some((i) => i.id === m.item) ? { t: 'buy', item: m.item as ShopItemId } : null;
     case 'ping':

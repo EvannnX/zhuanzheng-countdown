@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import { ball, box, cyl, glass, glow, group, pick, rbox, shiny, textPlane, turn } from '../kit.ts';
 import { BRAND, DARK, STEEL, WHITE, WOOD, at, exitSign, keyboardSet, monitor, officeChair, pictureFrame, plant, rug, screen } from '../parts.ts';
 import { hang, poster } from '../shell.ts';
+import { liftFront } from '../liftCar.ts';
 import type { Builder, RoomArt } from './types.ts';
 import { OFFICE_BANK } from '../../../shared/liftDoors.ts';
 
@@ -58,32 +59,11 @@ const locker: Builder = (w, d) => {
   ];
 };
 
-const BRASS = '#b8902f';
+/** Inner face of the shell's walls. */
+const WALL_FACE = 0.11;
 /** Matches the solid shaft below the floor in exterior.ts. */
-const CORE = { margin: 1.6, depth: 2.6, top: 9, below: 0.2, paint: '#bdb7a8' } as const;
-const MARBLE = '#3a3d42';
+const CORE = { margin: 1.35, depth: 2.6, top: 9, below: 0.2, paint: '#bdb7a8' } as const;
 const WALL_TOP = 3;
-const SURROUND = { width: 1.84, height: 2.56 } as const;
-const SURROUND_JAMB = (SURROUND.width - OFFICE_BANK.width) / 2;
-
-/** Art-deco lift front: dark stone surround stepping up to a fan, brass doors with chevron inlays. */
-function elevator(): THREE.Group {
-  const indicator = textPlane('12F ▲', 0.5, 0.16, { bg: '#111827', fg: '#f97316' });
-  indicator.position.set(0, 2.42, 0.06);
-  return group(
-    0, 0, 0,
-    // a surround only: the doorway is a real gap in the wall, the brass doors and the car behind are animated in commuteFx
-    ...[-1, 1].map((s) => box(SURROUND_JAMB, SURROUND.height, 0.04, MARBLE, s * (OFFICE_BANK.width + SURROUND_JAMB) / 2, SURROUND.height / 2, 0)),
-    box(SURROUND.width, SURROUND.height - OFFICE_BANK.height, 0.04, MARBLE, 0, (SURROUND.height + OFFICE_BANK.height) / 2, 0),
-    ...[-1, 0, 1].map((i) => turn(box(0.03, 0.3, 0.006, shiny(BRASS), i * 0.16, 2.42, 0.05), 0, 0, i * -0.5)),
-    ...[-0.83, 0.83].map((x) => box(0.05, 2.5, 0.05, shiny(BRASS), x, 1.25, 0.012)),
-    box(1.5, 0.03, 0.03, shiny(BRASS), 0, 2.27, 0.03),
-    indicator,
-    rbox(0.1, 0.24, 0.03, shiny(BRASS), 1.02, 1.15, 0.02, 0.012),
-    ball(0.022, glow('#f97316'), 1.02, 1.2, 0.04),
-    ball(0.022, glow('#e5e7eb'), 1.02, 1.1, 0.04),
-  );
-}
 
 /** The lift shaft standing proud of the south facade, so the cars behind the doors are not floating in the open. */
 function liftCore(): THREE.Object3D[] {
@@ -127,9 +107,9 @@ function decor(): THREE.Object3D[] {
     hang(textPlane('本月之星（空缺）', 1.6, 0.2, { bg: '#fff7e6', fg: '#92400e' }), 'w', 26, 20.1, 2.1),
     ...poster('今日转正名额\n僧多粥少', 1.7, 0.75, { bg: '#dc2626', fg: '#fff7d6' }, 'e', 40, 25, 1.9),
     // Lifts open straight onto the reception desk across the lobby.
-    ...OFFICE_BANK.xs.map((x) => hang(elevator(), 's', OFFICE_BANK.z, x, 0, 0.1)),
+    ...OFFICE_BANK.xs.flatMap((x, index) => liftFront(x, OFFICE_BANK.z - WALL_FACE, index)),
     ...liftCore(),
-    hang(textPlane('12F  鲸跃科技', 2.2, 0.26, { bg: '#111827', fg: '#ffffff' }), 's', 28, 34.5, 2.72),
+    hang(textPlane('12F  鲸跃科技', 2.2, 0.26, { bg: '#111827', fg: '#ffffff' }), 's', 28, 34.5, 2.82),
     at(34.5, 26.9, 0, rug(4.6, 1.6, '#374151', '#111827')),
     hang(exitSign(), 'n', 17, 29, 2.75, 0.1),
     ring,

@@ -52,7 +52,8 @@ export const AREAS: readonly Area[] = [
   { id: 'train', name: '地铁车厢', x0: 400, z0: 600, x1: 418, z1: 602.8 },
   // The avenue, the forecourt and the tower's ground-floor lobby behind the glass.
   { id: 'plaza', name: '公司楼下', x0: 500, z0: 600, x1: 530, z1: 641 },
-  { id: 'lift', name: '电梯里', x0: 600, z0: 600, x1: 612.8, z1: 602.4 },
+  // The two cars and, in front of each, the landing its doors open onto.
+  { id: 'lift', name: '电梯里', x0: 599, z0: 597, x1: 614, z1: 602.4 },
   { id: 'van', name: '外派班车', x0: 700, z0: 600, x1: 702.2, z1: 605.2 },
 ];
 /** z of the tower's glass front, and the gap in it filled by the revolving door. */
@@ -60,11 +61,25 @@ export const TOWER_FACADE_Z = 627;
 export const TOWER_DOOR = { from: 513.5, to: 516.5 } as const;
 /** The ground-floor lobby behind the facade. */
 export const TOWER_LOBBY: Rect = { x0: 503, z0: TOWER_FACADE_Z, x1: 527, z1: 641 };
-/** Two lift cars side by side in nowhere: one for rides up, one for rides down. */
+/** The two cars of the lift bank, far enough apart in nowhere that each has room for the landing outside its doors. Car 0 is lift 1. */
 export const LIFT_CARS: readonly Rect[] = [
   { x0: 600, z0: 600, x1: 602.8, z1: 602.4 },
   { x0: 610, z0: 600, x1: 612.8, z1: 602.4 },
 ];
+/** One door size for the whole building: lobby, cars, landings and the 12th floor. */
+export const LIFT_DOOR = { width: 1.3, height: 2.2 } as const;
+/** Centre-to-centre distance of the two doors of the bank, on every floor. */
+export const LIFT_PITCH = 2.8;
+export const LANDING = { depth: 3, margin: 2.1 } as const;
+export const carDoorX = (car: number): number => (LIFT_CARS[car].x0 + LIFT_CARS[car].x1) / 2;
+export const carSillZ = (car: number): number => LIFT_CARS[car].z0;
+/** On the landing outside car `car`, where the door of lift `other` is: the bank keeps its order and spacing. */
+export const landingDoorX = (car: number, other: number): number => carDoorX(car) + (other - car) * LIFT_PITCH;
+/** The strip of floor in front of the bank that a car's doors open onto. */
+export function landingRect(car: number): Rect {
+  const xs = LIFT_CARS.map((_, other) => landingDoorX(car, other));
+  return { x0: Math.min(...xs) - LANDING.margin, x1: Math.max(...xs) + LANDING.margin, z0: carSillZ(car) - LANDING.depth, z1: carSillZ(car) };
+}
 /** The truck yard on the warehouse's west side, where the shuttle parks. It belongs to the warehouse without being inside the building. */
 /** It starts just east of the subway station's rectangle, which ends at x = 284. */
 export const WAREHOUSE_YARD: Rect = { x0: 285, z0: 600, x1: 300, z1: 624 };
@@ -158,6 +173,24 @@ function wallLine(axis: 'x' | 'z', at: number, from: number, to: number, low = f
   );
 }
 
+/** A car and its landing: both walled in, joined only by the car's doorway (shut by the doors themselves, see liftDoors.ts). */
+function liftWalls(car: number): WallRect[] {
+  const c = LIFT_CARS[car];
+  const land = landingRect(car);
+  const door = carDoorX(car);
+  const half = LIFT_DOOR.width / 2;
+  return [
+    ...wallLine('z', c.z1, c.x0, c.x1, false, true),
+    ...wallLine('x', c.x0, c.z0, c.z1, false, true),
+    ...wallLine('x', c.x1, c.z0, c.z1, false, true),
+    ...wallLine('z', c.z0, land.x0, door - half, false, true),
+    ...wallLine('z', c.z0, door + half, land.x1, false, true),
+    ...wallLine('z', land.z0, land.x0, land.x1, false, true),
+    ...wallLine('x', land.x0, land.z0, land.z1, false, true),
+    ...wallLine('x', land.x1, land.z0, land.z1, false, true),
+  ];
+}
+
 const enclose = (a: Rect, hidden = false): WallRect[] => [
   ...wallLine('z', a.z0, a.x0, a.x1, false, hidden),
   ...wallLine('z', a.z1, a.x0, a.x1, false, hidden),
@@ -177,6 +210,10 @@ const STAIRWELL_DEPTH = 3;
 export const STREET_WELL: Rect = { x0: 114.2, x1: 117.8, z0: 637.5, z1: 639.6 };
 const WELL_CHEEK = 1.2;
 const WELL_BACK = 0.2;
+/** The matching stairwell on the sidewalk across from the tower (the 'subwayEntrance' prop there): you come up out of it. */
+export const PLAZA_WELL: Rect = { x0: 513.2, x1: 516.8, z0: 600.4, z1: 602.5 };
+/** Stairwells cut through the pavement: the floor is left open over them. */
+export const FLOOR_HOLES: readonly Rect[] = [STREET_WELL, PLAZA_WELL];
 
 const solid = (r: Rect): WallRect => ({ ...r, low: false, hidden: true });
 /** Fences and planters either side of the street stairwell, and the wall at its back. */
@@ -224,7 +261,7 @@ export const WALLS: readonly WallRect[] = [
   ...wallLine('x', TOWER_LOBBY.x0, TOWER_FACADE_Z, TOWER_LOBBY.z1),
   ...wallLine('x', TOWER_LOBBY.x1, TOWER_FACADE_Z, TOWER_LOBBY.z1),
   ...wallLine('z', TOWER_LOBBY.z1, TOWER_LOBBY.x0, TOWER_LOBBY.x1),
-  ...LIFT_CARS.flatMap((car) => enclose(car, true)),
+  ...LIFT_CARS.flatMap((_, car) => liftWalls(car)),
   ...enclose(areaById('van'), true),
   ...wallLine('z', 0, 0, 40),
   ...wallLine('z', 28, 0, 40),
@@ -307,7 +344,7 @@ const COLLEAGUE_DESKS: readonly { x: number; z: number; face: Face }[] = ROW_SPI
 
 export const BAY_XS = [310, 320, 330];
 /** Free seats on the morning train: there are never enough. */
-export const SEAT_XS = [404.35, 406.85, 411.15, 413.65];
+export const SEAT_XS = [404.5, 407, 411, 413.5];
 const RACK_XS = [312, 320, 328];
 
 /** The lobby turnstile line: pedestals with walk-through lanes between them. */
@@ -315,7 +352,7 @@ export const LOBBY_GATE_Z = 634;
 const LOBBY_GATE_XS = [511.8, 513.4, 515, 516.6, 518.2];
 const LOBBY_LANE_XS = LOBBY_GATE_XS.slice(1).map((x) => x - 0.8);
 /** Doors of the ground-floor lift bank, on the lobby's back wall. */
-export const LIFT_DOOR_XS = [510, 515, 520];
+export const LIFT_DOOR_XS = [515 - LIFT_PITCH / 2, 515 + LIFT_PITCH / 2];
 
 const HOME_WALL_T = 0.16;
 /** Doorways (from, to) in the flat's inner walls; the client hangs headers over them. */
@@ -376,7 +413,7 @@ const AWAY_PROPS: readonly Prop[] = [
   prop('fareMachine', 203.5, 600.5, 0.9, 0.7),
   ...spaced(210, SUBWAY_SPAN.x1 - 6, BENCH_PITCH).map((x) => prop('platformBench', x, 600.6, 2.4, 0.7)),
   // train car: benches down both sides, the south one is already full
-  ...[[400.8, 1], [405.6, 5], [412.4, 5], [417.2, 1]].flatMap(([x, w]) => [prop('carBench', x, 600.35, w, 0.5), prop('carBench', x, 602.45, w, 0.5, 'n')]),
+  ...[[401.2, 2], [406, 4.5], [412, 4.5], [416.85, 2]].flatMap(([x, w]) => [prop('carBench', x, 600.35, w, 0.5), prop('carBench', x, 602.45, w, 0.5, 'n')]),
   // the avenue in front of the tower: subway exit on the far sidewalk, whale and shuttle on the near one
   prop('subwayEntrance', 515, 601.4, 6, 2.4),
   prop('whaleStatue', 508.5, 622.5, 3.2, 3.2),
@@ -534,8 +571,11 @@ const station = (
 
 export const deskId = (index: number): string => `desk${index}`;
 
-/** One door per car, all five cars: the train stops in the middle of the platform. */
-export const TRAIN_DOOR_XS = [224, 230, 236, 242, 248];
+/**
+ * The doors that open: one per car, on the three middle cars. They are exactly as far apart as the three
+ * doorways of the car interior (shared/subwayGeometry.ts), so the two models line up door for door.
+ */
+export const TRAIN_DOOR_XS = [230, 236, 242];
 
 const AWAY_STATIONS: readonly Station[] = [
   station('wash0', 'wash', '洗漱台', '🪥', 14.4, 602, 15.45, 602),
@@ -605,11 +645,13 @@ export const trainSpawn = (index: number): Spawn => ({ x: 402 + (index % DESK_CO
 /** Top of the subway stairs, facing the tower across the plaza. */
 export const plazaSpawn = (index: number): Spawn => ({ x: 509.5 + (index % DESK_COUNT) * 1.5, z: 604.2, yaw: SOUTH });
 /** Packed into a lift car, facing the doors. */
-export const liftSpawn = (index: number, down: boolean): Spawn => ({ x: LIFT_CARS[down ? 1 : 0].x0 + 0.5 + (index % 4) * 0.6, z: 601 + Math.floor((index % DESK_COUNT) / 4) * 0.7, yaw: NORTH });
+export const liftSpawn = (index: number, car: number): Spawn => ({ x: LIFT_CARS[car].x0 + 0.5 + (index % 4) * 0.6, z: 601 + Math.floor((index % DESK_COUNT) / 4) * 0.7, yaw: NORTH });
+/** A step outside door `door` of a lift bank whose wall is at `wallZ`, fanned out so a carload does not land on one spot. */
+const outsideLift = (index: number, doorX: number, wallZ: number): Spawn => ({ x: doorX - 0.45 + (index % 2) * 0.9, z: wallZ - 1.5 - (Math.floor((index % DESK_COUNT) / 2) % 4) * 0.7, yaw: NORTH });
 /** Stepping out of the lift on the 12th floor to be told about the away day. */
-export const dispatchSpawn = (index: number): Spawn => ({ x: 32.8 + (index % 4) * 1.1, z: 25.9 - Math.floor((index % DESK_COUNT) / 4), yaw: NORTH });
+export const dispatchSpawn = (index: number, car = 0): Spawn => outsideLift(index, 34.5 + (car - 0.5) * LIFT_PITCH, 28);
 /** Back down in the ground-floor lobby, facing the street. */
-export const lobbySpawn = (index: number): Spawn => ({ x: 511.5 + (index % DESK_COUNT) * 0.95, z: 638.6, yaw: NORTH });
+export const lobbySpawn = (index: number, car = 0): Spawn => outsideLift(index, LIFT_DOOR_XS[car], TOWER_LOBBY.z1);
 /** Seat 0 is the driver's; the rest are the front passenger and three rows of two. */
 export const vanSeat = (seat: number): Spawn => {
   const i = seat % DESK_COUNT;

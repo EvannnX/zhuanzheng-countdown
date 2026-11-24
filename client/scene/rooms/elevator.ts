@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type { Rect } from '../../../shared/geometry.ts';
-import { LIFT_CARS } from '../../../shared/world.ts';
+import { LIFT } from '../../../shared/hazards.ts';
+import { LIFT_CARS, LIFT_DOOR } from '../../../shared/world.ts';
 import { box, cyl, glass, glow, rbox, shiny, textPlane, turn } from '../kit.ts';
 import type { RoomArt } from './types.ts';
 
@@ -8,8 +9,8 @@ const STEEL = '#c5cad0';
 const BRUSHED = '#9aa1a8';
 /** Underside of the car's dropped ceiling. */
 export const CAR_CEILING = 2.6;
-export const CAR_DOOR = { width: 1.2, height: 2.1 } as const;
-const FLOORS = 12;
+export const CAR_DOOR = LIFT_DOOR;
+const FLOORS = LIFT.floors;
 
 /** Every button is lit: somebody pressed them all. */
 function buttonPanel(x: number, z: number): THREE.Object3D[] {
@@ -18,7 +19,7 @@ function buttonPanel(x: number, z: number): THREE.Object3D[] {
 }
 
 /** One car: brushed-steel box with a mirror, handrail and adverts. The landings outside the doors are in liftLandings. */
-function car(c: Rect): THREE.Object3D[] {
+function car(c: Rect, index: number): THREE.Object3D[] {
   const w = c.x1 - c.x0;
   const d = c.z1 - c.z0;
   const cx = (c.x0 + c.x1) / 2;
@@ -28,6 +29,8 @@ function car(c: Rect): THREE.Object3D[] {
   ad.position.set(c.x0 + 0.072, 1.6, cz);
   const load = turn(textPlane('限载 13 人\n实载：看心情', 0.5, 0.3, { bg: '#111827', fg: '#e5e7eb' }), -Math.PI / 2);
   load.position.set(c.x1 - 0.072, 1.75, cz - 0.5);
+  const name = textPlane(`${index + 1} 号梯`, 0.44, 0.18, { bg: '#3b3f46', fg: '#ffffff' });
+  name.position.set(c.x0 + jamb / 2, CAR_DOOR.height + 0.25, c.z0 + 0.085);
   return [
     ...[c.x0 + 0.03, c.x1 - 0.03].map((x) => box(0.06, CAR_CEILING, d, shiny(STEEL), x, CAR_CEILING / 2, cz)),
     box(w, CAR_CEILING, 0.06, shiny(STEEL), cx, CAR_CEILING / 2, c.z1 - 0.03),
@@ -43,6 +46,7 @@ function car(c: Rect): THREE.Object3D[] {
     ...buttonPanel(c.x1 - jamb / 2, c.z0 + 0.09),
     ad,
     load,
+    name,
   ];
 }
 

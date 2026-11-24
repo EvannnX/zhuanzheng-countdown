@@ -14,7 +14,7 @@ export const DAY_KPI_TARGET = 60;
 /** Random events are spread over this much of the working day. */
 export const EVENT_WINDOW_SECONDS = 220;
 /** The morning rush: wake up at 8:00, work starts at 9:00. A clean subway ride leaves about half a minute to spare. */
-export const COMMUTE_SECONDS = 240;
+export const COMMUTE_SECONDS = 255;
 export const SUMMARY_SECONDS = 12;
 /** Length of the opening film every player watches together before day one. */
 export const INTRO_SECONDS = 84;
@@ -185,8 +185,6 @@ export const LIFT_CAPACITY = 4;
 /** Every third lift the director and his guests take most of the car. */
 export const LIFT_BOSS_EVERY = 3;
 export const LIFT_BOSS_CAPACITY = 1;
-/** Seconds between the lift doors closing and opening on the destination floor. */
-export const LIFT_RIDE_SECONDS = 7;
 export const LIFT_TALKS = 2;
 /** The shuttle waits this long for stragglers once somebody takes the wheel. */
 export const VAN_WAIT_SECONDS = 8;
@@ -201,16 +199,16 @@ export const VAN_AFK_SECONDS = 8;
 /** A wheel nobody has touched for this long is let go of (the driver's connection dropped mid-corner). */
 export const VAN_INPUT_STALE_SECONDS = 1;
 /** The van must stand still in the bay this long to count as parked. */
-export const VAN_PARK_STILL_SECONDS = 0.7;
-export const VAN_PARK_SPEED = 0.4;
+export const VAN_PARK_STILL_SECONDS = 0.4;
+export const VAN_PARK_SPEED = 0.8;
 /** How far past a junction a road has to be followed before it counts as the turn taken. */
 export const VAN_TURN_COMMIT_METERS = 14;
 /** Once parked, riders who never get up are walked out after this long. */
 export const VAN_EXIT_SECONDS = 30;
 /** How long everything stands still after rear-ending somebody. */
-export const VAN_CRASH_SECONDS = 2.5;
+export const VAN_CRASH_SECONDS = 1.5;
 /** Kerb scrapes slower than this are not worth a toast. */
-export const VAN_BUMP_SPEED = 3;
+export const VAN_BUMP_SPEED = 4;
 export const VAN_TOAST_GAP_SECONDS = 3;
 export const VAN_RED_FINE = 2;
 export const VAN_CLEAN_BONUS = 2;
@@ -232,19 +230,14 @@ export const CARGO_AFTER_FALL = 0.3;
 export const MAX_CRATES = 3;
 
 // ---- carrying a crate together ----
-/** Each carrier's grip drifts away from level on its own; Q / E push it back. */
-export const CARRY_INSTABILITY = 1.6;
-export const CARRY_JITTER = 5;
-export const CARRY_WALK_JITTER = 0.5;
-export const CARRY_PUSH = 4.2;
-export const CARRY_DAMPING = 1.4;
-export const CARRY_GRIP_LIMIT = 1.2;
-/** Beyond this the crate is visibly tipping and the strain meter fills. */
-export const CARRY_SAFE = 0.62;
-/** Partners further apart than this are pulling the crate out of each other's hands. */
-export const CARRY_REACH = 3;
-export const CARRY_STRAIN_SECONDS = 1.6;
-export const CARRY_STRAIN_RECOVERY = 0.6;
+/** The two carriers are tied together by the crate: neither can get further than this from the other. */
+export const CARRY_LINK = 2.3;
+/** Lag between two browsers may stretch the link this much before the server pulls a carrier back. */
+export const CARRY_LINK_SLACK = 0.9;
+/** A carrier counts as walking for this long after their position last changed. */
+export const CARRY_WALK_SECONDS = 0.35;
+/** A lone carrier holds the crate this far in front of them. */
+export const CARRY_SOLO_REACH = 0.9;
 export const CARRY_SPEED_FACTOR = 0.62;
 export const CARRY_DELIVER_RANGE = 2.2;
 export const CARRY_DROP_COST = 2;

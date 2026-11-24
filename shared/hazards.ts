@@ -1,3 +1,6 @@
+import { LIFT_BOSS_EVERY } from './constants.ts';
+import { flowAt, flowCount } from './signalTraffic.ts';
+import type { Flow } from './signalTraffic.ts';
 import type { AreaId } from './world.ts';
 
 /**
@@ -18,8 +21,8 @@ export interface Lane {
   readonly count: number;
   readonly length: number;
   readonly width: number;
-  /** Obeys the avenue's traffic light: stops while pedestrians have the walk sign. */
-  readonly signal?: boolean;
+  /** Obeys the avenue's traffic light (shared/signalTraffic.ts): queues behind the stop line on red. */
+  readonly flow?: Flow;
 }
 
 const SIZES = { car: [4.2, 1.9], bus: [9, 2.4], forklift: [2.4, 1.3] } as const;
@@ -37,45 +40,19 @@ export const ROADS: readonly { readonly z0: number; readonly z1: number }[] = [
 ];
 /** The one-way avenue in front of the tower. */
 export const AVENUE = { z0: 606, z1: 618 } as const;
-/** The zebra crossing spans these x; stopped traffic always leaves it clear. */
-export const CROSSWALK = { x0: 512, x1: 518 } as const;
+export { CROSSWALK, SIGNAL, signalAt } from './signalTraffic.ts';
+export type { SignalState } from './signalTraffic.ts';
 
-/**
- * The avenue's light: traffic rolls for `go` seconds, then everything stops while
- * pedestrians cross. Each lane covers a whole number of car gaps per green, so the
- * queue always stops in the same places and never on the crossing.
- */
-export const SIGNAL = { period: 17, go: 10, ramp: 0.12 } as const;
+/** Signalled avenue lanes: vehicles wait out of sight under the bridge buildings at either end. */
+const AVENUE_ENDS = { x0: 446, x1: 584 } as const;
+const CAR_DRIVE = { accel: 3.5, brake: 4 } as const;
+const BUS_DRIVE = { accel: 2.5, brake: 3 } as const;
 
-export interface SignalState {
-  /** Pedestrians may cross. */
-  readonly walk: boolean;
-  /** Seconds until the light changes. */
-  readonly left: number;
-}
-
-export function signalAt(t: number): SignalState {
-  const local = ((t % SIGNAL.period) + SIGNAL.period) % SIGNAL.period;
-  return local < SIGNAL.go ? { walk: false, left: SIGNAL.go - local } : { walk: true, left: SIGNAL.period - local };
-}
-
-/** Share of a green phase's distance covered `u` (0..1) of the way through it: pull away, cruise, brake. */
-function greenTravel(u: number): number {
-  const r = SIGNAL.ramp;
-  const raw = u < r ? (u * u) / (2 * r) : u > 1 - r ? 1 - r - ((1 - u) * (1 - u)) / (2 * r) : u - r / 2;
-  return raw / (1 - r);
-}
-
-/** Seconds of driving a signalled lane has done by time `t`. */
-function signalClock(t: number): number {
-  const cycle = Math.floor(t / SIGNAL.period);
-  const local = t - cycle * SIGNAL.period;
-  return (cycle + (local < SIGNAL.go ? greenTravel(local / SIGNAL.go) : 1)) * SIGNAL.go;
-}
-
-/** Avenue lanes: spans are placed so the stopped queue straddles the crossing at x 512..518. */
-const AVENUE_CARS = { x0: 461.4, x1: 581.4, signal: true };
-const AVENUE_BUSES = { x0: 447.8, x1: 567.8, signal: true };
+const signalled = (id: string, kind: 'car' | 'bus', z: number, speed: number, queue: number, through: number): Lane => {
+  const base = lane(id, 'plaza', kind, z, 1, speed, 0, AVENUE_ENDS);
+  const flow: Flow = { speed, length: base.length, ...AVENUE_ENDS, queue, through, ...(kind === 'bus' ? BUS_DRIVE : CAR_DRIVE) };
+  return { ...base, count: flowCount(flow), flow };
+};
 
 export const LANES: readonly Lane[] = [
   // Right-hand traffic: on each road the lane with the larger z heads +x, so kerbs are on the drivers' right.
@@ -86,21 +63,21 @@ export const LANES: readonly Lane[] = [
   lane('fork1', 'warehouse', 'forklift', 605, -1, 4.5, 3),
   lane('fork2', 'warehouse', 'forklift', 612, 1, 6, 3),
   lane('fork3', 'warehouse', 'forklift', 619.3, -1, 5, 3),
-  lane('ave1', 'plaza', 'car', 607.5, 1, 14, 6, AVENUE_CARS),
-  lane('ave2', 'plaza', 'car', 610.5, 1, 10, 6, AVENUE_CARS),
-  lane('ave3', 'plaza', 'car', 613.5, 1, 12, 6, AVENUE_CARS),
-  lane('ave4', 'plaza', 'bus', 616.5, 1, 8, 3, AVENUE_BUSES),
+  signalled('ave1', 'car', 607.5, 14, 3, 2),
+  signalled('ave2', 'car', 610.5, 10, 2, 2),
+  signalled('ave3', 'car', 613.5, 12, 3, 1),
+  signalled('ave4', 'bus', 616.5, 8, 1, 1),
 ];
 
 /** Centre x of every vehicle in the lane at time `t` (seconds). */
 export function vehiclesAt(l: Lane, t: number): number[] {
+  if (l.flow) return flowAt(l.flow, t).map((v) => v.x);
   const span = l.x1 - l.x0;
   const gap = span / l.count;
   // Uneven spacing so the gaps are not perfectly predictable.
   const jitter = (k: number): number => ((k * 7919) % 5) * 0.09 * gap;
   return Array.from({ length: l.count }, (_, k) => {
-    const clock = l.signal ? signalClock(t) : t;
-    const travelled = (((clock * l.speed + k * gap + jitter(k)) % span) + span) % span;
+    const travelled = (((t * l.speed + k * gap + jitter(k)) % span) + span) % span;
     return l.dir === 1 ? l.x0 + travelled : l.x1 - travelled;
   });
 }
@@ -111,9 +88,9 @@ const HIT_MARGIN = 0.3;
 export function laneHit(area: AreaId, x: number, z: number, t: number): Lane | null {
   for (const l of LANES) {
     if (l.area !== area || Math.abs(z - l.z) > l.width / 2 + HIT_MARGIN) continue;
-    // A queue waiting at the red light hurts nobody.
-    if (l.signal && signalAt(t).walk) continue;
-    if (vehiclesAt(l, t).some((vx) => Math.abs(x - vx) <= l.length / 2 + HIT_MARGIN)) return l;
+    // A vehicle standing in the queue at the red light hurts nobody; one that is still rolling does.
+    const xs = l.flow ? flowAt(l.flow, t).filter((v) => v.moving).map((v) => v.x) : vehiclesAt(l, t);
+    if (xs.some((vx) => Math.abs(x - vx) <= l.length / 2 + HIT_MARGIN)) return l;
   }
   return null;
 }
@@ -155,68 +132,101 @@ export function trainAt(t: number): TrainState {
 export const trainDoorsClose = (cycle: number): number => cycle * TRAIN.period + TRAIN.open;
 
 /**
- * The tower's lifts, as deterministic as the trains: one car opens every `period`
- * seconds, at each of the bank's doors in turn, after stopping at every floor on the way.
+ * The tower's lifts, as deterministic as the trains. Every car runs the same
+ * endless round trip (up to the plant floor at the top and back down), stopping
+ * with its doors open for `dwell` seconds at each floor on `route`. The cars
+ * run half a lap apart. Nobody is put out of a car: you walk out yourself.
  */
-export const LIFT = { period: 14, arrive: 4, open: 8, floors: 12, doors: 3, floorSeconds: 1 } as const;
+export const LIFT = {
+  cars: 2,
+  /** Seconds the doors stand open at every stop. */
+  dwell: 4,
+  /** Seconds between two stops. */
+  travel: 2,
+  /** Highest floor on the indicator. */
+  floors: 15,
+  /** The floors called at in one lap, in order; after the last the car is back at the first. */
+  route: [1, 5, 9, 12, 15, 12, 6],
+  ground: 1,
+  office: 12,
+} as const;
 
-export interface LiftState {
-  /** The car that is open now, or the next one to open. */
-  readonly cycle: number;
-  readonly doorsOpen: boolean;
-  /** Which door of the ground-floor bank this car serves. */
-  readonly door: number;
-  /** Where the indicator says the car is. */
-  readonly floor: number;
-  readonly opensIn: number;
-}
-
-const liftClock = (t: number, down: boolean): number => t + (down ? LIFT.period / 2 : 0);
-
-/** `down` asks about the lifts calling at the 12th floor instead of the lobby. */
-export function liftAt(t: number, down = false): LiftState {
-  const shifted = liftClock(t, down);
-  const current = Math.floor(shifted / LIFT.period);
-  const local = shifted - current * LIFT.period;
-  const doorsOpen = local >= LIFT.arrive && local < LIFT.open;
-  const cycle = local < LIFT.open ? current : current + 1;
-  const opensIn = doorsOpen ? 0 : cycle * LIFT.period + LIFT.arrive - shifted;
-  const away = Math.min(LIFT.floors - 1, Math.ceil(opensIn / LIFT.floorSeconds));
-  return { cycle, doorsOpen, door: cycle % LIFT.doors, floor: down ? LIFT.floors - away : 1 + away, opensIn };
-}
-
-/** Absolute time at which lift `cycle` shuts its doors and sets off. */
-export const liftDoorsClose = (cycle: number, down = false): number => cycle * LIFT.period + LIFT.open - (down ? LIFT.period / 2 : 0);
-
-/** Stops on the way: [start, end] as shares of the ride, and the floor (counted from the boarding floor). */
-const LIFT_STOPS = [
-  { from: 0.3, to: 0.44, floor: 5 },
-  { from: 0.62, to: 0.76, floor: 9 },
-] as const;
-
-/** The last stretch of the ride is spent stopped at the destination with the doors open, before everyone steps out. */
-const LIFT_ARRIVE_FROM = 0.86;
+const LIFT_LEG = LIFT.dwell + LIFT.travel;
+/** Seconds one car takes for a whole lap. */
+export const LIFT_LAP = LIFT.route.length * LIFT_LEG;
 
 export interface LiftCarState {
+  readonly car: number;
+  /** Laps completed since the clock started (negative before it). */
+  readonly lap: number;
+  /** Index into `LIFT.route` of the stop the car stands at, or has just left. */
+  readonly stop: number;
+  /** What the indicator reads: the stop's floor, or the floors ticking past on the way to the next. */
   readonly floor: number;
   readonly doorsOpen: boolean;
+  /** Heading up once it leaves (or while it travels). */
+  readonly up: boolean;
+  /** The floor it will open at next. */
+  readonly nextFloor: number;
+  /** Seconds until the open doors close (0 while shut). */
+  readonly closesIn: number;
+  /** Seconds until the doors open at `nextFloor` (0 while open). */
+  readonly opensIn: number;
   /** The doors have opened on a floor full of people who also want in. */
   readonly crowd: boolean;
 }
 
-/** What riders inside the car see at time `t`, for a ride lasting `rideSeconds`. */
-export function liftCarAt(t: number, rideSeconds: number, down = false): LiftCarState {
-  const shifted = liftClock(t, down);
-  const local = shifted - Math.floor(shifted / LIFT.period) * LIFT.period;
-  const sinceClose = local >= LIFT.open ? local - LIFT.open : local + LIFT.period - LIFT.open;
-  const show = (floor: number): number => (down ? LIFT.floors + 1 - floor : floor);
-  if (sinceClose >= rideSeconds) return { floor: show(1), doorsOpen: local >= LIFT.arrive && local < LIFT.open, crowd: false };
-  const u = sinceClose / rideSeconds;
-  const stop = LIFT_STOPS.find((st) => u >= st.from && u < st.to);
-  if (stop) return { floor: show(stop.floor), doorsOpen: true, crowd: true };
-  if (u >= LIFT_ARRIVE_FROM) return { floor: show(LIFT.floors), doorsOpen: true, crowd: false };
-  const legs = [{ from: 0, to: LIFT_STOPS[0].from, a: 1, b: LIFT_STOPS[0].floor }, { from: LIFT_STOPS[0].to, to: LIFT_STOPS[1].from, a: LIFT_STOPS[0].floor, b: LIFT_STOPS[1].floor }, { from: LIFT_STOPS[1].to, to: LIFT_ARRIVE_FROM, a: LIFT_STOPS[1].floor, b: LIFT.floors }];
-  const leg = legs.find((l) => u < l.to) ?? legs[2];
-  const k = Math.max(0, (u - leg.from) / (leg.to - leg.from));
-  return { floor: show(Math.min(leg.b, Math.floor(leg.a + k * (leg.b - leg.a)))), doorsOpen: false, crowd: false };
+const lapStart = (car: number): number => (car * LIFT_LAP) / LIFT.cars;
+
+/** Where car `car` is at room time `t`. */
+export function liftCarAt(t: number, car: number): LiftCarState {
+  const since = t - lapStart(car);
+  const lap = Math.floor(since / LIFT_LAP);
+  const local = since - lap * LIFT_LAP;
+  const stop = Math.min(LIFT.route.length - 1, Math.floor(local / LIFT_LEG));
+  const within = local - stop * LIFT_LEG;
+  const here = LIFT.route[stop];
+  const nextFloor = LIFT.route[(stop + 1) % LIFT.route.length];
+  const doorsOpen = within < LIFT.dwell;
+  const k = doorsOpen ? 0 : (within - LIFT.dwell) / LIFT.travel;
+  return {
+    car,
+    lap,
+    stop,
+    floor: Math.round(here + (nextFloor - here) * k),
+    doorsOpen,
+    up: nextFloor > here,
+    nextFloor,
+    closesIn: doorsOpen ? LIFT.dwell - within : 0,
+    opensIn: doorsOpen ? 0 : LIFT_LEG - within,
+    crowd: doorsOpen && here !== LIFT.ground && here !== LIFT.office,
+  };
+}
+
+/** Seconds until car `car` next stands open at `floor` (0 when it does now). */
+export function liftWait(t: number, car: number, floor: number): number {
+  const since = t - lapStart(car);
+  const local = since - Math.floor(since / LIFT_LAP) * LIFT_LAP;
+  const waits = LIFT.route.flatMap((f, stop) => {
+    if (f !== floor) return [];
+    const opens = stop * LIFT_LEG;
+    if (local >= opens && local < opens + LIFT.dwell) return [0];
+    return [(opens - local + LIFT_LAP) % LIFT_LAP];
+  });
+  return Math.min(...waits);
+}
+
+/** The car that is open at `floor` now, or else the next one to get there. */
+export function liftCallAt(t: number, floor: number): LiftCarState & { readonly wait: number } {
+  const waits = Array.from({ length: LIFT.cars }, (_, car) => ({ car, wait: liftWait(t, car, floor) }));
+  const best = waits.reduce((a, b) => (b.wait < a.wait ? b : a));
+  return { ...liftCarAt(t, best.car), wait: best.wait };
+}
+
+/** Departures from the ground floor are numbered across the whole bank; the director takes every third one up to the office. */
+export function liftBossAboard(state: LiftCarState): boolean {
+  const trip = state.lap * LIFT.cars + state.car;
+  const officeStop = LIFT.route.indexOf(LIFT.office);
+  const onWayUp = state.stop < officeStop || (state.stop === officeStop && state.doorsOpen);
+  return onWayUp && ((trip % LIFT_BOSS_EVERY) + LIFT_BOSS_EVERY) % LIFT_BOSS_EVERY === LIFT_BOSS_EVERY - 1;
 }

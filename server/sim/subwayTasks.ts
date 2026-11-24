@@ -8,7 +8,7 @@ const chore = (uid: string, title: string, text: string, reward: string, target:
 
 /** The arrow for anything at the west end of the platform, and for the middle door of the train. */
 const STAIRS_TARGET = 'exitstairs';
-const DOOR_TARGET = 'traindoor2';
+const DOOR_TARGET = 'traindoor1';
 
 /** The to-do list on a platform: it depends on which station this is and which way its trains run. */
 export function platformTasks(p: Player): TaskView[] {

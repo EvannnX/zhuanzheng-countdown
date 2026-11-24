@@ -31,7 +31,7 @@ import { COMMUTE_INSTANT, completeCommute } from './commute.ts';
 import { standUp } from './subway.ts';
 import { misconduct } from './detection.ts';
 import { dropBanana, shove } from './rivalry.ts';
-import { balance, grabCrate, joinCarry, putDown, tickCarries } from './carry.ts';
+import { grabCrate, joinCarry, putDown, tickCarries } from './carry.ts';
 import { completeVan } from './van.ts';
 import { VAN_ACTS } from './vanRoles.ts';
 import { getPrompts, nearestStation } from './prompts.ts';
@@ -274,10 +274,7 @@ export function buy(s: GameState, pid: string, itemId: ShopItemId): GameState {
   return say(paid, pid, `买到了${item.name}`, 'good');
 }
 
-/** The carrier's balance keys. */
-export const balanceCrate = (s: GameState, pid: string, dir: -1 | 0 | 1): GameState => balance(s, pid, dir);
-
-/** Finish every hold whose timer has run out; lifts that are short of hands stand still. Then wobble the crates in hand. */
+/** Finish every hold whose timer has run out; lifts that are short of hands stand still. Then walk the crates in hand. */
 export function tickHolds(s: GameState, dt: number): GameState {
   const held = Object.values(s.players).reduce((acc, p) => {
     const busy = acc.players[p.id]?.busy;
@@ -289,5 +286,5 @@ export function tickHolds(s: GameState, dt: number): GameState {
     if (acc.time < busy.endsAt) return acc;
     return completeAct(acc, p.id, busy.act, busy.target);
   }, s);
-  return tickCarries(held, dt);
+  return tickCarries(held);
 }

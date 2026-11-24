@@ -1,76 +1,82 @@
 import type * as THREE from 'three';
+import { CARRY_LINK } from '../shared/constants.ts';
 import type { Command, Snapshot } from '../shared/protocol.ts';
+import type { VanInput } from '../shared/vanPhysics.ts';
 import { makeCrates } from './scene/crates.ts';
-import { createBalanceHud } from './ui/balance.ts';
+import { createCarryGuide } from './ui/carryGuide.ts';
 import { byId } from './ui/dom.ts';
 import { createDriveHud } from './ui/driveHud.ts';
 
 /**
  * Client side of the away day's two hands-on jobs: driving the shuttle and
  * carrying a crate together. It turns held keys into the driver's wheel and
- * pedals and the carrier's balance pushes, and keeps their HUDs and the crates
- * in step with the server.
+ * pedals, keeps a carrier within reach of their partner, and keeps the HUDs
+ * and the crates in step with the server.
  */
-const SEND_INTERVAL = 1 / 15;
-const RESEND_INTERVAL = 0.5;
+const SEND_INTERVAL = 1 / 30;
 
 export interface AwayKeys {
   /** -1..1 on each axis from WASD / arrow keys. */
   axes(): { forward: number; right: number };
-  isDown(code: string): boolean;
+}
+
+export interface Standing {
+  readonly x: number;
+  readonly z: number;
+  readonly yaw: number;
 }
 
 export interface AwayDay {
   readonly root: THREE.Group;
   sync(snap: Snapshot): void;
-  update(dt: number, snap: Snapshot | null, keys: AwayKeys, send: (cmd: Command) => void, time: number, self: { x: number; z: number }): void;
+  update(dt: number, snap: Snapshot | null, keys: AwayKeys, send: (cmd: Command) => void, time: number, self: Standing): void;
+  /** The driver's wheel and pedals this frame; null for everybody who is not driving right now. */
+  wheel(snap: Snapshot | null, keys: AwayKeys): VanInput | null;
+  /** Carrying: the crate ties you to your partner. Where a step to `to` actually ends up. */
+  tether(snap: Snapshot, to: { x: number; z: number }): { x: number; z: number };
 }
 
 export function createAwayDay(): AwayDay {
   const hud = byId('hud');
   const driveHud = createDriveHud(hud);
-  const balanceHud = createBalanceHud(hud);
+  const guide = createCarryGuide(hud);
   const crates = makeCrates();
   let driveClock = 0;
-  let balanceClock = 0;
-  let lastPush: -1 | 0 | 1 = 0;
 
-  function drive(dt: number, snap: Snapshot, keys: AwayKeys, send: (cmd: Command) => void): void {
-    const van = snap.you.van;
-    if (!van || van.role !== 'driver' || van.parked) return;
-    driveClock -= dt;
-    if (driveClock > 0) return;
-    driveClock = SEND_INTERVAL;
+  const wheel = (snap: Snapshot | null, keys: AwayKeys): VanInput | null => {
+    const van = snap?.phase === 'day' ? snap.you.van : null;
+    if (!van || van.role !== 'driver' || van.parked) return null;
     const { forward, right } = keys.axes();
-    send({ t: 'drv', steer: right, gas: forward });
-  }
-
-  function balance(dt: number, snap: Snapshot, keys: AwayKeys, send: (cmd: Command) => void): void {
-    if (!snap.you.carry) {
-      lastPush = 0;
-      return;
-    }
-    const push = (Number(keys.isDown('KeyE')) - Number(keys.isDown('KeyQ'))) as -1 | 0 | 1;
-    balanceClock -= dt;
-    // Sent on every change, and again now and then in case one got lost.
-    if (push === lastPush && balanceClock > 0) return;
-    lastPush = push;
-    balanceClock = RESEND_INTERVAL;
-    send({ t: 'bal', dir: push });
-  }
+    return { steer: right, gas: forward };
+  };
 
   return {
     root: crates.root,
     sync: (snap) => crates.sync(snap),
+    wheel,
+    tether(snap, to) {
+      const carry = snap.you.carry;
+      const partnerId = carry?.holders.find((id) => id !== null && id !== snap.you.id);
+      const partner = partnerId ? snap.players.find((p) => p.id === partnerId) : undefined;
+      if (!partner) return to;
+      const gap = Math.hypot(to.x - partner.x, to.z - partner.z);
+      if (gap <= CARRY_LINK) return to;
+      // At the end of the link you can still swing round your partner, just not get further away.
+      const k = CARRY_LINK / gap;
+      return { x: partner.x + (to.x - partner.x) * k, z: partner.z + (to.z - partner.z) * k };
+    },
     update(dt, snap, keys, send, time, self) {
       const playing = snap?.phase === 'day' ? snap : null;
+      const { forward, right } = keys.axes();
       driveHud.update(playing?.you.van ?? null, time);
-      balanceHud.update(playing?.you.carry ?? null, playing?.you.id ?? '');
+      guide.update(playing, forward !== 0 || right !== 0);
       crates.root.visible = playing !== null;
-      crates.update(dt, playing ? self : null);
-      if (!playing) return;
-      drive(dt, playing, keys, send);
-      balance(dt, playing, keys, send);
+      crates.update(dt, time, self);
+      const input = wheel(playing, keys);
+      driveClock -= dt;
+      if (!input || driveClock > 0) return;
+      driveClock = SEND_INTERVAL;
+      send({ t: 'drv', ...input });
     },
   };
 }

@@ -2,15 +2,16 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { WALL_HEIGHT } from '../../shared/world.ts';
 import { ball, box, cyl, glow, group, rbox, shiny, turn } from './kit.ts';
+import { OFFICE_ABOVE_STREET, TOWER, TOWER_UPPER, towerGeometry, towerSkin } from './cityKit.ts';
+
+export { towerGeometry };
 import { decoCrown, suspensionBridge, waterTower } from './skyline.ts';
 import type { CrownStyle } from './skyline.ts';
 import { facade, skyTexture, streets } from './textures.ts';
 import { rowHouse } from './texturesNyc.ts';
 
-const GROUND_Y = -42;
+const GROUND_Y = -OFFICE_ABOVE_STREET;
 const SKY_RADIUS = 520;
-const FLOOR_METERS = 3.4;
-const BAY_METERS = 3;
 const CENTRE = { x: 26, z: 14 };
 const MIDRISE_COUNT = 13;
 
@@ -20,20 +21,6 @@ function seeded(seed: number): () => number {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
     return state / 4294967296;
   };
-}
-
-/** A box whose side UVs repeat per floor/bay, so one facade texture fits any tower size. */
-export function towerGeometry(w: number, h: number, d: number): THREE.BufferGeometry {
-  const geometry = new THREE.BoxGeometry(w, h, d).toNonIndexed();
-  const uv = geometry.getAttribute('uv');
-  const facesPerSide = uv.count / 6;
-  for (let i = 0; i < uv.count; i++) {
-    const face = Math.floor(i / facesPerSide);
-    const isCap = face === 2 || face === 3;
-    const width = face < 2 ? d : w;
-    uv.setXY(i, isCap ? 0.02 : (uv.getX(i) * width) / (BAY_METERS * 4), isCap ? 0.02 : (uv.getY(i) * h) / (FLOOR_METERS * 4));
-  }
-  return geometry;
 }
 
 const PALETTES: readonly (readonly [string, string])[] = [
@@ -187,20 +174,24 @@ export function buildSky(): THREE.Group {
 
 /** Our own tower below the office floor, plus the roof and its machinery. */
 function ownBuilding(): THREE.Object3D[] {
-  const map = facade('#d9d4c7', '#5f86a3', 55);
-  const material = new THREE.MeshLambertMaterial({ map });
+  const material = towerSkin();
   const body = (w: number, d: number, x: number, z: number): THREE.Mesh => {
     const h = -GROUND_Y - 0.3;
     const m = new THREE.Mesh(towerGeometry(w, h, d), material);
     m.position.set(x, GROUND_Y + h / 2, z);
     return m;
   };
-  const roofY = WALL_HEIGHT + 0.2;
+  // Three more storeys stand on the office floor's main block; the terrace wing stops at the 12th.
+  const upper = new THREE.Mesh(towerGeometry(40, TOWER_UPPER, 28), material);
+  upper.position.set(20, WALL_HEIGHT + 0.4 + TOWER_UPPER / 2, 14);
+  const roofY = WALL_HEIGHT + 0.2 + TOWER_UPPER;
   const ac = (x: number, z: number): THREE.Group =>
     group(x, roofY + 0.2, z, rbox(1.6, 1, 1, '#d1d5db', 0, 0.5, 0, 0.04), turn(cyl(0.38, 0.38, 0.06, shiny('#4b5563'), 0, 0.5, 0.5, 16), 0, Math.PI / 2), box(1.5, 0.05, 0.9, '#9ca3af', 0, 1.02, 0));
   return [
     body(40, 28, 20, 14),
     body(12, 16, 46, 16),
+    upper,
+    box(40.6, 0.4, 28.6, '#c9c4b7', 20, WALL_HEIGHT + 0.2, 14),
     box(40.6, 0.3, 28.6, '#cfc9bb', 20, -0.18, 14),
     box(12.4, 0.3, 16.4, '#cfc9bb', 46, -0.18, 16),
     // Lift core on the south face, below the office floor; at floor level it is hollow (rooms/lobby.ts) so the cars fit behind the doors.
@@ -215,7 +206,7 @@ function ownBuilding(): THREE.Object3D[] {
     group(12, roofY + 0.2, 20, waterTower(1.1)),
     cyl(0.06, 0.06, 7, shiny('#d1d5db'), 6, roofY + 3.7, 6, 8),
     ball(0.16, glow('#ef4444'), 6, roofY + 7.3, 6),
-    box(6, 1.6, 0.2, '#1e3a8a', 37, roofY + 1.7, 20),
+    box(6, 1.6, 0.2, TOWER.navy, 37, roofY + 1.7, 20),
   ];
 }
 

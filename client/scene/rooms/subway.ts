@@ -6,6 +6,7 @@ import { DARK, STEEL, at, bin } from '../parts.ts';
 import { poster } from '../shell.ts';
 import { ceramic } from '../textures.ts';
 import { concourse, serviceGate } from './subwayConcourse.ts';
+import { BOARD_SIZE, DEPARTURE_BOARDS, HEADING_SIGNS, OVERHEAD_Z, RULE_SIGN_XS } from './subwayLayout.ts';
 import { farSide } from './subwayFar.ts';
 import { streetStairs } from './subwayStairs.ts';
 import { every, tunnelRun } from './tunnel.ts';
@@ -27,13 +28,6 @@ const LENGTH = PLATFORM.x1 - PLATFORM.x0;
 const TILE_METRES = 0.8;
 const EDGE_FROM_X = CONCOURSE_END_X + 0.25;
 
-/** Black overhead signs along the platform: some name where the trains are heading (drawn live), the rest nag. */
-const OVERHEAD_Z = 604.2;
-export const HEADING_SIGNS: readonly { x: number; z: number }[] = [210, 232, 256].map((x) => ({ x, z: OVERHEAD_Z }));
-const RULE_SIGN_XS = [220, 244, 268];
-/** Departure boards hang across the platform, so they read as you walk along it. Their faces are drawn live. */
-export const BOARD_SIZE = { w: 2.6, h: 1, y: 2.36 } as const;
-export const DEPARTURE_BOARDS: readonly { x: number; z: number }[] = [214.5, 227, 239, 251].map((x) => ({ x, z: 603.55 }));
 /** East of this x a street stairwell is the one opposite the tower. */
 const OFFICE_SIDE_X = 300;
 
@@ -112,40 +106,55 @@ const fareMachine: Builder = (w, d) => [
   box(w - 0.3, 0.14, 0.03, shiny(DARK), 0, 0.55, d / 2 + 0.005),
 ];
 
-/** Street stairwell: iron fence, green globes, a black sign and steps sinking into the dark. */
+/** Shape of the steps of a street stairwell; the camera walks the same slope (client/passage.ts). */
+const WELL_STEP = { rise: 0.18, run: 0.3, count: 7 } as const;
+const WELL_TILE = '#cfccc2';
+/** How far below the pavement the tiled wall at the far end reaches before the passage opens under it. */
+const WELL_LINTEL = 0.7;
+
+/**
+ * Street stairwell: an open hole in the pavement (shared/world.ts FLOOR_HOLES) with real steps going down
+ * into the dark under the far end, an iron fence round three sides, green globes and a black sign over the way in.
+ */
 const subwayEntrance: Builder = (w, d, index) => {
   // The same stairwell stands on the street at home and on the sidewalk across from the tower.
   const atOffice = (PROPS[index]?.x ?? 0) > OFFICE_SIDE_X;
   const half = 1.8;
   const front = d / 2 - 0.1;
-  const steps = 6;
+  const back = -front + 0.1;
+  const depth = WELL_STEP.rise * WELL_STEP.count;
   const fence = (x: number): THREE.Object3D[] => [
     box(0.06, 0.06, d - 0.2, IRON, x, 1.05, 0),
     box(0.06, 0.06, d - 0.2, IRON, x, 0.16, 0),
     box(0.03, 0.14, d - 0.2, IRON_DARK, x, 0.07, 0),
     ...Array.from({ length: 12 }, (_, i) => box(0.025, 0.86, 0.025, IRON, x, 0.6, -front + 0.1 + (i * (d - 0.4)) / 11)),
   ];
+  const backFence = [box(half * 2, 0.06, 0.06, IRON, 0, 1.05, back), box(half * 2, 0.06, 0.06, IRON, 0, 0.16, back), ...Array.from({ length: 19 }, (_, i) => box(0.025, 0.86, 0.025, IRON, -half + 0.1 + i * 0.194, 0.6, back))];
   const post = (x: number, z: number, lamp: boolean): THREE.Object3D[] => [
     cyl(0.06, 0.08, lamp ? 2.9 : 1.2, IRON, x, lamp ? 1.45 : 0.6, z, 10),
     cyl(0.1, 0.1, 0.1, IRON_DARK, x, 0.05, z, 10),
     ...(lamp ? [cyl(0.1, 0.07, 0.08, IRON_DARK, x, 2.92, z, 10), ball(0.2, glow('#34d399'), x, 3.14, z), ball(0.05, IRON_DARK, x, 3.36, z)] : [ball(0.08, IRON, x, 1.24, z)]),
   ];
-  const rail = (x: number): THREE.Object3D[] => [turn(box(0.05, 0.05, 2.4, shiny(STEEL), x, 0.2, 0.05), 0, -0.7), cyl(0.025, 0.025, 0.98, shiny(STEEL), x, 0.49, front - 0.02, 8)];
+  // Handrails run down with the steps, along both walls of the well.
+  const rail = (x: number): THREE.Object3D[] => [turn(box(0.05, 0.05, 2.3, shiny(STEEL), x, 0.3, 0.05), 0, -Math.atan(WELL_STEP.rise / WELL_STEP.run)), cyl(0.025, 0.025, 0.98, shiny(STEEL), x, 0.49, front - 0.02, 8)];
   const sign = textPlane(atOffice ? '地铁 Subway｜鲸跃大厦站' : '地铁 Subway｜幸福里站', 2.7, 0.34, { bg: SIGN_BLACK, fg: '#ffffff' });
   sign.position.set(0.45, 2.62, front + 0.045);
-  const tablet = textPlane(atOffice ? '出口 EXIT｜鲸跃大厦' : '下行 ↓ 走下去就是站台', 2.6, 0.4, { bg: MOSAIC, fg: '#ffffff', border: GOLD });
-  tablet.position.set(0, 1.95, -d / 2 + 0.22);
+  const steps = Array.from({ length: WELL_STEP.count }, (_, i) => {
+    const top = -WELL_STEP.rise * (i + 1);
+    const z = front - WELL_STEP.run * (i + 0.5);
+    const shade = Math.round(176 - i * 18).toString(16).padStart(2, '0');
+    return [box(half * 2, 0.5, WELL_STEP.run, glow(`#${shade}${shade}${shade}`), 0, top - 0.25, z), box(half * 2, 0.02, 0.05, glow('#e3b21a'), 0, top + 0.006, z + WELL_STEP.run / 2 - 0.025)];
+  }).flat();
   return [
-    box(half * 2, 0.02, d - 0.2, '#070708', 0, 0.012, 0),
-    ...Array.from({ length: steps }, (_, i) => {
-      const shade = Math.round(150 - i * 24).toString(16).padStart(2, '0');
-      const z = front - 0.2 - i * 0.34;
-      return [box(half * 2 - 0.1, 0.006, 0.3, `#${shade}${shade}${shade}`, 0, 0.022, z), box(half * 2 - 0.1, 0.008, 0.045, '#e3b21a', 0, 0.024, z + 0.15)];
-    }).flat(),
-    box(half * 2 + 0.2, 1.3, 0.16, '#0c0c0d', 0, 0.65, -d / 2 + 0.1),
-    box(half * 2 + 0.2, 1.5, 0.16, shiny('#efeee8'), 0, 2.05, -d / 2 + 0.1),
-    box(half * 2 + 0.2, 0.1, 0.18, MOSAIC, 0, 1.38, -d / 2 + 0.1),
-    tablet,
+    ...steps,
+    // tiled walls of the well below the pavement, and the dark it leads into
+    ...[-1, 1].map((s) => box(0.12, depth + 0.6, d - 0.2, glow(WELL_TILE), s * (half + 0.06), -(depth + 0.6) / 2, 0)),
+    // the far wall: tiled down to the head of the passage, then the dark it leads into
+    box(half * 2 + 0.24, WELL_LINTEL, 0.1, glow(WELL_TILE), 0, -WELL_LINTEL / 2, back - 0.02),
+    box(half * 2 + 0.24, 0.06, 0.12, glow('#1f4f8f'), 0, -WELL_LINTEL + 0.03, back - 0.02),
+    box(half * 2 + 0.24, depth + 1.4, 0.1, glow('#020203'), 0, -WELL_LINTEL - (depth + 1.4) / 2, back - 0.02),
+    box(half * 2 + 0.24, 0.12, 0.2, glow('#8b8f94'), 0, -0.06, back),
+    ...backFence,
     ...fence(-half),
     ...fence(half),
     ...post(-half, front, true),

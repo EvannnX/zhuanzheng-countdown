@@ -11,7 +11,7 @@ import { box, glow, group, shiny } from './kit.ts';
 import { FONT } from './kit.ts';
 import { drawText, liveSign } from './liveSign.ts';
 import type { Draw } from './liveSign.ts';
-import { BOARD_SIZE, DEPARTURE_BOARDS, HEADING_SIGNS } from './rooms/subway.ts';
+import { BOARD_SIZE, DEPARTURE_BOARDS, HEADING_SIGNS } from './rooms/subwayLayout.ts';
 import { FAR_SIGNS, FAR_TABLETS } from './rooms/subwayFar.ts';
 import { PORTAL_SIGN } from './rooms/subwayStairs.ts';
 

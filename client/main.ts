@@ -28,12 +28,15 @@ import { buildProps } from './scene/props.ts';
 import { buildShell } from './scene/shell.ts';
 import { makeCommuteFx } from './scene/commuteFx.ts';
 import { gateBars, gateWalkers } from './scene/gateFx.ts';
-import { makeTrainRide } from './scene/trainRide.ts';
+import { makeTrainRide, stationOutside } from './scene/trainRide.ts';
+import { capJump, jumpLimit } from './headroom.ts';
 import { makeStationSigns } from './scene/stationSigns.ts';
 import { createPassages } from './passage.ts';
-import { rideAt } from '../shared/subwayLines.ts';
+import { platformDir, rideAt } from '../shared/subwayLines.ts';
 import type { Ride } from '../shared/subwayLines.ts';
 import { createRideHud } from './ui/rideHud.ts';
+import { createLiftHud } from './ui/liftHud.ts';
+import { liftBars } from '../shared/liftDoors.ts';
 import { makeTraffic } from './scene/traffic.ts';
 import { byId } from './ui/dom.ts';
 import { createHud } from './ui/hud.ts';
@@ -128,6 +131,7 @@ const quality = createQuality(
   (level) => {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, level.pixelRatio));
     resize();
+    commuteFx.setDetail(level.shadows);
     lighting.setShadows(level.shadows);
     mirrorsOn = level.mirrors;
   },
@@ -154,6 +158,7 @@ function setNight(on: boolean): void {
 const stationSigns = makeStationSigns();
 const passages = createPassages();
 const rideHud = createRideHud();
+const liftHud = createLiftHud(() => chime('info'));
 scene.add(trainRide.root, stationSigns.root);
 /** Stages reached on foot, by a walk the camera makes itself: no film cuts in. */
 const WALKED_INTO: readonly string[] = ['subway', 'train', 'plaza'];
@@ -206,12 +211,14 @@ const waitingRoom = createWaitingRoom(
   () => session.net?.send({ t: 'start' }),
   () => location.assign(location.pathname),
 );
-const input = createInput(canvas, onKey);
+/** The mouse is only captured while actually playing: menus, the room page and the final ranking need the cursor. */
+const isPlaying = (): boolean => session.snap !== null && session.snap.phase !== 'lobby' && session.snap.phase !== 'final' && byId('menu').hidden === true;
+const input = createInput(canvas, onKey, isPlaying);
 input.look.yaw = MENU_VIEW.yaw;
 
 // ---------- input ----------
 function startJump(snap: Snapshot): void {
-  if (session.jump.y > 0 || snap.you.busy || snap.you.seated || snap.phase === 'summary' || snap.phase === 'final') return;
+  if (session.jump.y > 0 || passages.isActive() || snap.you.busy || snap.you.seated || snap.phase === 'summary' || snap.phase === 'final') return;
   session.jump = { y: 0, speed: JUMP_SPEED };
 }
 
@@ -415,8 +422,9 @@ function moveSelf(snap: Snapshot, dt: number): void {
     z: session.pos.z + (-cos * forward - sin * right) * stride,
   };
   // Shut turnstile flaps are solid for whoever has not swiped a badge yet.
-  const bars = [...gateBars(snap, session.pos), ...passages.bars(snap.you.stage, snap.you.metro.stop)];
-  session.pos = resolveCircle(resolveCircle(next, PLAYER_RADIUS, COLLIDERS), PLAYER_RADIUS, bars);
+  const bars = [...gateBars(snap, session.pos), ...passages.bars(snap.you.stage, snap.you.metro.stop), ...liftBars(roomTime(), snap.you.lift)];
+  // Carrying a crate ties you to your partner: the step is cut short at the end of the link.
+  session.pos = resolveCircle(resolveCircle(awayDay.tether(snap, next), PLAYER_RADIUS, COLLIDERS), PLAYER_RADIUS, bars);
   session.walking = true;
 }
 
@@ -429,8 +437,19 @@ function followPlace(dt: number): void {
   soundscape.update(dt, place, night, { x: session.pos.x, z: session.pos.z, time: roomTime(), airborne: session.jump.y > 0, motion: carRide()?.speed ?? 0, platform: metroNow(), car: metroNow() });
   setNight(night);
   // Only the place you are in is drawn; everything else is a hundred metres away behind fog.
-  for (const cell of world.children) cell.visible = cell.name === place;
+  // From inside the train the station is drawn too: the real one, moved to stand (or slide by) outside the car.
+  const ride = carRide();
+  const outside = ride ? stationOutside(ride) : STATION_AT_HOME;
+  for (const cell of world.children) {
+    cell.visible = cell.name === place || (ride !== null && cell.name === STATION_CELL);
+    if (cell.name === STATION_CELL) cell.position.set(outside.x, outside.y, outside.z);
+  }
+  stationSigns.root.position.set(outside.x, outside.y, outside.z);
+  const signsFor = ride ? { stop: ride.near, dir: platformDir(ride.near, ride.visit.dir) } : metroNow();
+  stationSigns.update(ride ? STATION_CELL : place, signsFor, subwayClock());
 }
+const STATION_CELL = 'subway';
+const STATION_AT_HOME = { x: 0, y: 0, z: 0 };
 
 function frame(dt: number, time: number): void {
   const snap = session.snap;
@@ -448,7 +467,8 @@ function frame(dt: number, time: number): void {
   } else {
     if (snap.phase === 'day') passages.watch(session.pos, snap.you.stage, snap.you.metro.stop);
     if (!cutscene.isPlaying() && !passages.isActive()) moveSelf(snap, dt);
-    session.jump = stepJump(session.jump, dt);
+    // Low ceilings and hanging signs cut a jump short.
+    session.jump = capJump(stepJump(session.jump, dt), jumpLimit(session.pos));
     session.sendClock -= dt;
     if (session.sendClock <= 0) {
       session.sendClock = SEND_INTERVAL;
@@ -492,10 +512,11 @@ function frame(dt: number, time: number): void {
   mirrors.update(mirrorsOn ? camera.position : NOWHERE);
   entities.update(dt, time);
   traffic.update(subwayClock(), nearestArea(camera.position), metroNow());
-  stationSigns.update(nearestArea(camera.position), metroNow(), subwayClock());
   rideHud.update(session.snap, roomTime());
-  commuteFx.update(roomTime(), nearestArea(camera.position), session.snap?.you.van ?? null, gateWalkers(session.snap, session.pos));
-  awayDay.update(dt, session.snap, input, (cmd) => session.net?.send(cmd), roomTime(), session.pos);
+  liftHud.update(session.snap, roomTime());
+  commuteFx.setLift(session.snap?.you.lift ?? null);
+  commuteFx.update(roomTime(), nearestArea(camera.position), session.snap?.you.van ?? null, gateWalkers(session.snap, session.pos), awayDay.wheel(session.snap, input));
+  awayDay.update(dt, session.snap, input, (cmd) => session.net?.send(cmd), roomTime(), { ...session.pos, yaw: input.look.yaw + Math.PI });
   trainRide.update(carRide());
   followPlace(dt);
   quality.update(dt);

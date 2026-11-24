@@ -4,7 +4,7 @@ import type { Rule } from './rule.ts';
 /** Lines of the away day's drive and carry that have names, numbers or places in them. */
 export const AWAY_RULES: readonly Rule[] = [
   rule(/^(.+) 抬不动大货箱：过去按 E 搭把手$/, (m) => `${m[1]} cannot lift the big crate alone. Go press E to take the other end`),
-  rule(/^和搭档把货箱抬到(.*)，按 Q \/ E 稳住$/, (m, tr) => `Carry the crate with your partner to: ${tr(m[1])}. Steady it with Q / E`),
+  rule(/^和搭档一起走，把货箱抬到(.*)$/, (m, tr) => `Walk the crate with your partner to: ${tr(m[1])}`),
   rule(/^班车后面还有 (\d+) 箱货，找个同事一起抬进仓库$/, (m) => `${m[1]} crate(s) still behind the shuttle. Find a colleague and carry them in`),
   rule(/^抢副驾：你来领航（(\d+) 秒后发车）$/, (m) => `Grab the front seat and navigate (leaving in ${m[1]} s)`),
   rule(/^司机不见了！(.+) 接过了方向盘$/, (m) => `The driver is gone! ${m[1]} has taken the wheel`),

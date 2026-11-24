@@ -1,10 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { pickActionSpot, spotIsClear } from '../client/actionSpot.ts';
-import { HOLD_SECONDS, LIFT_RIDE_SECONDS } from '../shared/constants.ts';
+import { HOLD_SECONDS } from '../shared/constants.ts';
 import { GATE, GATE_LANE_XS, closedLanes, laneDenied, laneOpener } from '../shared/gates.ts';
 import type { GateWalker } from '../shared/gates.ts';
 import { resolveCircle } from '../shared/geometry.ts';
-import { LIFT, liftCarAt } from '../shared/hazards.ts';
 import { LIFT_OPENINGS } from '../shared/liftDoors.ts';
 import { COLLIDERS, LOBBY_GATE_Z, STATIONS, WALLS, areaAt, stationById } from '../shared/world.ts';
 import { buildSnapshots } from '../server/sim/snapshot.ts';
@@ -94,19 +93,6 @@ describe('lift doors and what is behind them', () => {
     }
   });
 
-  test('a ride ends stopped at the destination with the doors open, in both directions', () => {
-    const end = (down: boolean) => liftCarAt(LIFT.open - (down ? LIFT.period / 2 : 0) + LIFT_RIDE_SECONDS - 0.2, LIFT_RIDE_SECONDS, down);
-    expect(end(false)).toEqual({ floor: LIFT.floors, doorsOpen: true, crowd: false });
-    expect(end(true)).toEqual({ floor: 1, doorsOpen: true, crowd: false });
-  });
-
-  test('the car is shut while it moves and only ever opens on the boarding floor, a stop or the destination', () => {
-    const ride = Array.from({ length: 140 }, (_, i) => liftCarAt(LIFT.open + (i * LIFT_RIDE_SECONDS) / 140, LIFT_RIDE_SECONDS));
-    const open = ride.filter((r) => r.doorsOpen);
-    expect(new Set(open.map((r) => r.floor)).size).toBe(3);
-    expect(open.every((r) => r.crowd || r.floor === LIFT.floors)).toBe(true);
-    expect(ride.some((r) => !r.doorsOpen)).toBe(true);
-  });
 });
 
 describe('over-the-shoulder camera for routines', () => {

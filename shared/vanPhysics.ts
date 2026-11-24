@@ -2,25 +2,36 @@ import { angleDiff, clamp, inRect, inflate, yawTo } from './geometry.ts';
 import type { Vec } from './geometry.ts';
 import { BAY, GOAL, OBSTACLES, ROADS, navAt, nodeById } from './vanRoute.ts';
 
-/** How the shuttle handles. Arcade, not simulation: it must be drivable at ten snapshots a second. */
-export const VAN_MAX_SPEED = 15;
+/**
+ * How the shuttle handles. Arcade and forgiving: it settles into its lane by
+ * itself, eases off in hard corners, and a kerb turns it along the road rather
+ * than stopping it. Every rate is per second, so it drives the same at 20 steps
+ * a second (the server) and at 60 (the driver's own screen, which predicts it).
+ */
+export const VAN_MAX_SPEED = 13;
 export const VAN_REVERSE_SPEED = 4;
-const ACCEL = 5;
-const BRAKE = 11;
+const ACCEL = 4.5;
+const BRAKE = 12;
 const REVERSE_ACCEL = 3;
-const COAST = 1.6;
-const STEER_RATE = 3.6;
+const COAST = 2.2;
+/** The wheel turns in at this rate and springs back to centre faster when let go. */
+const STEER_RATE = 5;
+const STEER_RETURN = 8;
 /** Turning circle at walking pace, and how much it opens up per m/s. */
-const TURN_RADIUS = 5.5;
-const UNDERSTEER = 0.9;
+const TURN_RADIUS = 6;
+const UNDERSTEER = 0.75;
+/** Above this speed a hard turn of the wheel takes speed off by itself. */
+const CORNER = { speed: 7.5, steer: 0.5, drag: 5 } as const;
+/** With the wheel centred the van lines itself up with the road, if it is nearly straight already. */
+const LANE_ASSIST = { within: 0.3, rate: 2.5, speed: 2, deadzone: 0.05 } as const;
+/** A kerb swings the nose along the road and only takes speed off for the part driven into it. */
+const KERB = { turn: 3.5, drag: 0.6, bite: 6 } as const;
+const QUARTER = Math.PI / 2;
 export const VAN_HALF_WIDTH = 1.1;
 export const VAN_HALF_LENGTH = 2.6;
 /** Obstacles are drawn this much fatter on maps: it is how close the van's centre can get. */
 export const OBSTACLE_MARGIN = VAN_HALF_WIDTH;
-/** A scrape keeps this share of the speed. */
-const SCRAPE_KEEP = 0.35;
 const STOPPED = 0.05;
-const GRIND_SPEED = 1.5;
 
 export interface VanPose {
   readonly x: number;
@@ -46,7 +57,9 @@ export function drivable(p: Vec): boolean {
   return ROADS.some((r) => inRect(inflate(r.rect, -VAN_HALF_WIDTH), p));
 }
 
-function nextSpeed(speed: number, gas: number, dt: number): number {
+function nextSpeed(speed: number, gas: number, steer: number, dt: number): number {
+  const cornering = Math.abs(steer) > CORNER.steer && speed > CORNER.speed ? CORNER.drag * dt : 0;
+  if (cornering > 0 && gas >= 0) return Math.max(CORNER.speed, speed - cornering);
   if (gas > 0) return speed < 0 ? Math.min(0, speed + BRAKE * gas * dt) : Math.min(VAN_MAX_SPEED, speed + ACCEL * gas * dt);
   if (gas < 0) return speed > STOPPED ? Math.max(0, speed + BRAKE * gas * dt) : Math.max(-VAN_REVERSE_SPEED, speed + REVERSE_ACCEL * gas * dt);
   const slowed = Math.max(0, Math.abs(speed) - COAST * dt);
@@ -56,31 +69,47 @@ function nextSpeed(speed: number, gas: number, dt: number): number {
 /** Radians per second the nose swings at this speed and wheel angle. */
 export const yawRate = (speed: number, steer: number): number => (steer * speed) / (TURN_RADIUS + UNDERSTEER * Math.abs(speed));
 
+/** Hands off the wheel and nearly straight: ease the heading onto the road's own direction (every road runs along an axis). */
+function laneAssist(heading: number, speed: number, wanted: number, dt: number): number {
+  if (Math.abs(wanted) > LANE_ASSIST.deadzone || Math.abs(speed) < LANE_ASSIST.speed) return heading;
+  const off = angleDiff(Math.round(heading / QUARTER) * QUARTER, heading);
+  return Math.abs(off) > LANE_ASSIST.within ? heading : heading + off * Math.min(1, LANE_ASSIST.rate * dt);
+}
+
 export interface DriveResult {
   readonly pose: VanPose;
-  /** Speed at which the van ran into a kerb or an obstacle this step (0: it did not). */
+  /** Speed at which the van drove into a kerb or an obstacle this step, square on (0: it did not). */
   readonly scrape: number;
   /** Sideways push on everything inside, m/s². */
   readonly lateral: number;
 }
 
-/** One step of the driving model. Pure: the server runs it, the tests run it, the autopilot is checked against it. */
+/** Blocked: slide along whatever was hit, swing the nose that way and lose speed only for the part driven into it. */
+function alongKerb(pose: VanPose, heading: number, speed: number, steer: number, dx: number, dz: number, dt: number): DriveResult {
+  const keepX = drivable({ x: pose.x + dx, z: pose.z });
+  const keepZ = !keepX && drivable({ x: pose.x, z: pose.z + dz });
+  const slid = keepX ? { x: pose.x + dx, z: pose.z } : keepZ ? { x: pose.x, z: pose.z + dz } : { x: pose.x, z: pose.z };
+  const into = keepX ? Math.abs(Math.cos(heading)) : keepZ ? Math.abs(Math.sin(heading)) : 1;
+  const forward = speed >= 0 ? 1 : -1;
+  const along = keepX ? (dx * forward > 0 ? QUARTER : -QUARTER) : dz * forward > 0 ? 0 : Math.PI;
+  const turned = keepX || keepZ ? heading + angleDiff(along, heading) * Math.min(1, KERB.turn * dt) : heading;
+  const kept = speed * Math.exp(-(KERB.drag + KERB.bite * into) * dt);
+  return { pose: { ...slid, heading: turned, speed: kept, steer }, scrape: Math.abs(speed) * into, lateral: 0 };
+}
+
+/** One step of the driving model. Pure: the server runs it, the driver's browser predicts with it, the autopilot is checked against it. */
 export function driveStep(pose: VanPose, input: VanInput, dt: number): DriveResult {
   const wanted = clamp(input.steer, -1, 1);
-  const steer = pose.steer + clamp(wanted - pose.steer, -STEER_RATE * dt, STEER_RATE * dt);
-  const speed = nextSpeed(pose.speed, clamp(input.gas, -1, 1), dt);
+  const rate = (Math.abs(wanted) < Math.abs(pose.steer) ? STEER_RETURN : STEER_RATE) * dt;
+  const steer = pose.steer + clamp(wanted - pose.steer, -rate, rate);
+  const speed = nextSpeed(pose.speed, clamp(input.gas, -1, 1), steer, dt);
   const swing = yawRate(speed, steer);
-  const heading = pose.heading - swing * dt;
+  const heading = laneAssist(pose.heading - swing * dt, speed, wanted, dt);
   const dx = Math.sin(heading) * speed * dt;
   const dz = Math.cos(heading) * speed * dt;
   const free = { x: pose.x + dx, z: pose.z + dz };
-  const lateral = Math.abs(swing * speed);
-  if (drivable(free)) return { pose: { ...free, heading, speed, steer }, scrape: 0, lateral };
-  // Slide along whatever was hit: keep the half of the move that is still on the road.
-  const slid = [{ x: pose.x + dx, z: pose.z }, { x: pose.x, z: pose.z + dz }].find(drivable) ?? { x: pose.x, z: pose.z };
-  // Grinding along a kerb never stops the van dead: it can always be steered off it.
-  const kept = Math.sign(speed) * Math.max(Math.abs(speed) * SCRAPE_KEEP, Math.min(Math.abs(speed), GRIND_SPEED));
-  return { pose: { ...slid, heading, speed: kept, steer }, scrape: Math.abs(speed), lateral };
+  if (drivable(free)) return { pose: { ...free, heading, speed, steer }, scrape: 0, lateral: Math.abs(swing * speed) };
+  return alongKerb(pose, heading, speed, steer, dx, dz, dt);
 }
 
 /** Whether the van stands properly in the bay. */

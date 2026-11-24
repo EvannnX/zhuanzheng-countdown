@@ -18,7 +18,8 @@ interface Mood {
   readonly fill: number;
 }
 
-const DAYLIGHT: Mood = { sunFrom: [-38, 62, -46], sunColor: '#fff1d6', sun: 3.6, hemi: 1.12, ambient: 0.44, fill: 0.4 };
+/** One morning for the whole city: the sun stands in the east (+x), over the river, as it does at the warehouse. */
+const DAYLIGHT: Mood = { sunFrom: [38, 62, -46], sunColor: '#fff1d6', sun: 3.6, hemi: 1.12, ambient: 0.44, fill: 0.4 };
 /** Early morning in the flat: a low warm sun rakes in through the west windows, the rest stays dim. */
 const MOODS: Partial<Record<AreaId, Mood>> = {
   // Underground: no daylight, only the greenish fluorescent tubes.
@@ -26,7 +27,7 @@ const MOODS: Partial<Record<AreaId, Mood>> = {
   train: { sunFrom: [-38, 62, -46], sunColor: '#fff1d6', sun: 0, hemi: 1, ambient: 0.55, fill: 0.2 },
   // A lift car is a sealed box under its own light panel; the van is lit through its windows.
   lift: { sunFrom: [-38, 62, -46], sunColor: '#fff1d6', sun: 0, hemi: 0.95, ambient: 0.6, fill: 0.15 },
-  van: { sunFrom: [-38, 62, -46], sunColor: '#fff1d6', sun: 3.2, hemi: 1, ambient: 0.5, fill: 0.3 },
+  van: { sunFrom: [38, 62, -46], sunColor: '#fff1d6', sun: 3.2, hemi: 1, ambient: 0.5, fill: 0.3 },
   home: { sunFrom: [-52, 30, -14], sunColor: '#ffdcae', sun: 4.2, hemi: 0.82, ambient: 0.36, fill: 0.1 },
   // Brooklyn waterfront: a low sun over the river pushes long warm bars of light in through the east docks.
   warehouse: { sunFrom: [56, 26, -14], sunColor: '#ffe2b8', sun: 3.8, hemi: 0.98, ambient: 0.42, fill: 0.3 },

@@ -115,8 +115,8 @@ export const OBSTACLES: readonly Obstacle[] = [
 /** Where the trip starts: pulled up at the tower's kerb, nose east. */
 export const START_POSE = { x: -62, z: AVENUE_Z + 3.4, heading: Math.PI / 2 } as const;
 
-/** The painted box in the yard. A van counts as parked when it stands still inside it, nose to the wall. */
-export const BAY = { x: BAY_X, z: YARD_VAN.z, heading: Math.PI, halfWidth: 0.95, front: YARD_VAN.z - 1, back: YARD_VAN.z + 1.7, maxAngle: 0.4 } as const;
+/** The painted box in the yard, generous on purpose. A van counts as parked when it stands still anywhere inside it, roughly nose to the wall. */
+export const BAY = { x: BAY_X, z: YARD_VAN.z, heading: Math.PI, halfWidth: 1.6, front: YARD_VAN.z - 1.1, back: YARD_VAN.z + 4.4, maxAngle: 0.6 } as const;
 
 const neighbours = (id: string): { to: string; edge: RouteEdge }[] =>
   EDGES.flatMap((e) => (e.a === id ? [{ to: e.b, edge: e }] : e.b === id ? [{ to: e.a, edge: e }] : []));

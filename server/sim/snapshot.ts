@@ -21,6 +21,8 @@ import { vanView } from './vanRoles.ts';
 import { getPrompts } from './prompts.ts';
 import { activePlayers, ownDeskId, playerList } from './state.ts';
 import type { GameState, Player } from './state.ts';
+import { liftCarAt } from '../../shared/hazards.ts';
+import { liftGoal } from './tower.ts';
 import { ranking } from './step.ts';
 import { currentStep, taskProgress, taskTarget, taskText, workOn } from './tasks.ts';
 import { shortOfHands } from './teamwork.ts';
@@ -127,7 +129,8 @@ const youView = (s: GameState, p: Player): YouView => ({
   chased: s.npcs.some((n) => n.chase?.targetId === p.id),
   seated: p.seat !== null,
   rolling: isRolling(s, p),
-  departIn: p.stage === 'train' ? rideOf(s, p).closesIn : p.stage === 'lift' ? Math.max(0, p.rideStartsAt - s.time) : 0,
+  departIn: p.stage === 'train' ? rideOf(s, p).closesIn : p.stage === 'lift' ? liftCarAt(s.time, p.liftCar).closesIn : 0,
+  lift: p.stage === 'lift' ? { car: p.liftCar, floor: p.liftFloor, goal: liftGoal(p) } : null,
   metro: { stop: p.stop, dir: p.lineDir, run: p.trainRun },
   clockedIn: p.clockedIn,
   spawn: { seq: p.spawnSeq, x: p.x, z: p.z, yaw: p.yaw },
@@ -140,7 +143,7 @@ function isRolling(s: GameState, p: Player): boolean {
   if (p.stage === 'van') return s.vans.some((v) => v.started && p.cohort === `van:${v.trip}`);
   // A train rolls whenever its doors are shut: it stops and starts again at every station.
   if (p.stage === 'train') return !rideOf(s, p).doorsOpen;
-  return p.stage === 'lift' && s.time >= p.rideStartsAt;
+  return p.stage === 'lift' && p.liftFloor === 0 && !liftCarAt(s.time, p.liftCar).doorsOpen;
 }
 
 const WAKE_UP = 8 * 60;

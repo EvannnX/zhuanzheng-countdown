@@ -1,5 +1,5 @@
 import { LIFT_CAPACITY } from '../../shared/constants.ts';
-import { liftAt, signalAt } from '../../shared/hazards.ts';
+import { LIFT, liftCallAt, liftCarAt, signalAt } from '../../shared/hazards.ts';
 import type { Stage, TaskView } from '../../shared/protocol.ts';
 import { washing } from './commute.ts';
 import { platformTasks, trainTasks } from './subwayTasks.ts';
@@ -16,7 +16,6 @@ const chore = (uid: string, title: string, text: string, reward: string, target:
   done,
 });
 
-const secondsLeft = (s: GameState, until: number): number => Math.max(0, Math.ceil(until - s.time));
 
 function homeTasks(s: GameState, p: Player): TaskView[] {
   return [
@@ -35,15 +34,28 @@ function plazaTasks(s: GameState): TaskView[] {
 }
 
 function lobbyTasks(s: GameState, p: Player): TaskView[] {
-  const lift = liftAt(s.time);
-  const wait = lift.doorsOpen ? `${lift.door + 1} 号梯开门了，最多 ${LIFT_CAPACITY} 人` : `下一趟是 ${lift.door + 1} 号梯，现在在 ${lift.floor} 楼`;
-  return [chore('badge', '刷工牌', '闸机偶尔没反应，多刷几次', '必做', 'badge1', p.badged), chore('lift', '等电梯', wait, '必做', `lift${lift.door}`, false)];
+  const lift = liftCallAt(s.time, LIFT.ground);
+  const wait = lift.wait === 0 ? `${lift.car + 1} 号梯开门了，最多 ${LIFT_CAPACITY} 人` : `下一趟是 ${lift.car + 1} 号梯，现在在 ${lift.floor} 楼`;
+  return [chore('badge', '刷工牌', '闸机偶尔没反应，多刷几次', '必做', 'badge1', p.badged), chore('lift', '等电梯', wait, '必做', `lift${lift.car}`, false)];
 }
 
 function dispatchTasks(s: GameState, p: Player): TaskView[] {
-  const lift = liftAt(s.time, true);
-  const wait = lift.doorsOpen ? '电梯开门了，快进去' : `电梯在 ${lift.floor} 楼，慢慢等`;
+  const lift = liftCallAt(s.time, LIFT.office);
+  const wait = lift.wait === 0 ? '电梯开门了，快进去' : `电梯在 ${lift.floor} 楼，慢慢等`;
   return [chore('slip', '领外派单', '总监办公室的办公桌上', '必做', 'bossdesk', p.hasSlip), chore('down', '坐电梯下楼', wait, '必做', 'lift12', false)];
+}
+
+/** In the lift nothing happens by itself: the chore is to walk out on the right floor, or back in after a wrong one. */
+function liftTasks(s: GameState, p: Player): TaskView[] {
+  const goal = p.liftDown ? LIFT.ground : LIFT.office;
+  if (p.liftFloor > 0) {
+    const next = liftCallAt(s.time, p.liftFloor);
+    const wait = next.wait === 0 ? `${next.car + 1} 号梯开门了，快走进去` : `${next.car + 1} 号梯 ${Math.ceil(next.wait)} 秒后到，门开了自己走进去`;
+    return [chore('ride', `下错楼层了：这里是 ${p.liftFloor} 楼`, wait, '必做', '', false)];
+  }
+  const car = liftCarAt(s.time, p.liftCar);
+  const stopNote = car.doorsOpen ? `现在停在 ${car.floor} 楼` : `下一停 ${car.nextFloor} 楼`;
+  return [chore('ride', p.liftDown ? '下楼' : '上 12 楼', `${stopNote}。到 ${goal} 楼门开时自己走出去`, '必做', '', false)];
 }
 
 function vanTasks(s: GameState, p: Player): TaskView[] {
@@ -72,7 +84,7 @@ export function morningTasks(s: GameState, p: Player): TaskView[] {
     case 'lobby':
       return lobbyTasks(s, p);
     case 'lift':
-      return [chore('ride', p.liftDown ? '下楼' : '上 12 楼', `每层都停，还有 ${secondsLeft(s, p.rideEndsAt)} 秒`, '自动', '', true)];
+      return liftTasks(s, p);
     case 'dispatch':
       return dispatchTasks(s, p);
     case 'van':

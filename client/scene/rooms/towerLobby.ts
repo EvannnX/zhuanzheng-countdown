@@ -4,6 +4,7 @@ import { LIFT_DOOR_XS, LOBBY_GATE_Z, TOWER_DOOR, TOWER_FACADE_Z, TOWER_LOBBY } f
 import { STAFF_LOOKS, makeCharacter } from '../characters.ts';
 import { ball, box, cyl, glass, glow, group, rbox, shiny, textPlane, turn } from '../kit.ts';
 import { at, monitor, plant } from '../parts.ts';
+import { liftFront } from '../liftCar.ts';
 import type { Builder, RoomArt } from './types.ts';
 
 const L = TOWER_LOBBY;
@@ -15,8 +16,7 @@ const BRAND = '#ff7a2f';
 const NAVY = '#0f2a5f';
 /** Inner face of the shell's walls. */
 const FACE = 0.11;
-export const LIFT_DOOR = { width: LOBBY_BANK.width, height: LOBBY_BANK.height } as const;
-const PORTAL_JAMB = 0.18;
+const LIFT_DOOR = { width: LOBBY_BANK.width, height: LOBBY_BANK.height } as const;
 const CLADDING_TOP = 2.6;
 
 /** Security desk: stone front, walnut top, the visitor log nobody reads. Front faces +z. */
@@ -55,22 +55,6 @@ const lobbyRail: Builder = (w, d) => {
 const lobbyBench: Builder = (w, d) => [rbox(w, 0.1, d, '#1f2937', 0, 0.45, 0, 0.04), ...[-1, 1].map((s) => rbox(w - 0.2, 0.4, 0.08, shiny(STEEL), 0, 0.2, s * (d / 2 - 0.3), 0.02))];
 
 const lobbyPlant: Builder = () => [plant('tree', 1.25, STONE)];
-
-/** One lift on the back wall: steel portal and call panel. The doors and the indicator are animated in commuteFx. */
-function liftPortal(x: number, index: number): THREE.Object3D[] {
-  const z = L.z1 - FACE;
-  const name = turn(textPlane(`${index + 1} 号梯`, 0.5, 0.18, { bg: STONE, fg: '#ffffff' }), Math.PI);
-  name.position.set(x - LIFT_DOOR.width / 2 - 0.5, 1.7, z - 0.05);
-  return [
-    // a frame only: the doorway itself is a real gap in the wall with the car behind it
-    ...[-1, 1].map((s) => box(PORTAL_JAMB, LIFT_DOOR.height + 0.2, 0.08, shiny(STEEL), x + s * (LIFT_DOOR.width + PORTAL_JAMB) / 2, (LIFT_DOOR.height + 0.2) / 2, z - 0.02)),
-    box(LIFT_DOOR.width + PORTAL_JAMB * 2, 0.2, 0.08, shiny(STEEL), x, LIFT_DOOR.height + 0.1, z - 0.02),
-    box(0.7, 0.3, 0.05, '#050505', x, 2.46, z - 0.05),
-    name,
-    rbox(0.14, 0.3, 0.03, shiny(STEEL), x + LIFT_DOOR.width / 2 + 0.42, 1.15, z - 0.02, 0.01),
-    ...[0.07, -0.07].map((dy, i) => cyl(0.03, 0.03, 0.012, glow(i === 0 ? '#fb923c' : '#52525b'), x + LIFT_DOOR.width / 2 + 0.42, 1.15 + dy, z - 0.04, 12).rotateX(Math.PI / 2)),
-  ];
-}
 
 /** Rope-and-post queue lanes in front of the lifts: decoration, like the queue itself. */
 function stanchions(): THREE.Object3D[] {
@@ -131,7 +115,7 @@ function lobbyDecor(): THREE.Object3D[] {
   const doorX = (TOWER_DOOR.from + TOWER_DOOR.to) / 2;
   return [
     guard,
-    ...LIFT_DOOR_XS.flatMap(liftPortal),
+    ...LIFT_DOOR_XS.flatMap((x, index) => liftFront(x, L.z1 - FACE, index)),
     ...stanchions(),
     ...signage(),
     // entrance mat, stone inlay towards the gates, and marble cladding low on the back wall

@@ -447,3 +447,19 @@ describe('intern versus intern', () => {
     expect(s.players.p2.warnings).toBe(1);
   });
 });
+
+describe('getting a signature', () => {
+  test('the director stands still and faces the intern until the signing is over', () => {
+    const base = startedGame();
+    const boss = base.npcs.find((n) => n.id === 'boss')!;
+    const walking = { ...base, npcs: base.npcs.map((n) => (n.id === 'boss' ? { ...n, path: [{ x: n.x + 5, z: n.z }], waitUntil: 0, chase: null } : n)) };
+    const signing = patchPlayer(walking, 'p1', { stage: 'work', x: boss.x, z: boss.z + 1, busy: { kind: 'hold', act: 'work', target: 'npc:boss', startedAt: walking.time, endsAt: walking.time + 99 } });
+
+    const during = run(signing, 1).npcs.find((n) => n.id === 'boss')!;
+    const after = run(walking, 1).npcs.find((n) => n.id === 'boss')!;
+
+    expect(during.x).toBeCloseTo(boss.x);
+    expect(during.z).toBeCloseTo(boss.z);
+    expect(after.x).not.toBeCloseTo(boss.x);
+  });
+});

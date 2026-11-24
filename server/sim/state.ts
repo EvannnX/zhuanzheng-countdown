@@ -87,6 +87,12 @@ export interface Player {
   readonly rideTalks: number;
   /** Riding the lift down (away days) rather than up. */
   readonly liftDown: boolean;
+  /** Which car of the bank the intern is in, or whose landing they are standing on. */
+  readonly liftCar: number;
+  /** 0 while riding in the car; otherwise the floor whose landing they got out on by mistake. */
+  readonly liftFloor: number;
+  /** The last stop of the ride that has been remarked on (lap and stop), so each is mentioned once. */
+  readonly liftNoted: number;
   /** The lobby turnstile has accepted today's badge swipe. */
   readonly badged: boolean;
   /** Room clock of the last swipe the turnstile refused (0: none today), so everyone sees it flash red. */
@@ -234,7 +240,7 @@ export const roll = (s: GameState): [number, GameState] => {
 };
 
 /** Nothing ridden, swiped or collected yet: how every intern starts a morning. */
-export const FRESH_TRIP = { rideStartsAt: 0, rideEndsAt: 0, seat: null, cohort: null, stop: 0, lineDir: 'out', trainRun: 0, seatPaid: false, rideTalks: 0, liftDown: false, badged: false, badgeDeniedAt: 0, hasSlip: false, clockedIn: false } as const;
+export const FRESH_TRIP = { rideStartsAt: 0, rideEndsAt: 0, seat: null, cohort: null, stop: 0, lineDir: 'out', trainRun: 0, seatPaid: false, rideTalks: 0, liftDown: false, liftCar: 0, liftFloor: 0, liftNoted: -1, badged: false, badgeDeniedAt: 0, hasSlip: false, clockedIn: false } as const;
 
 /** Reset the per-game stats, keeping identity and seat. */
 export function resetStats(p: Player, time: number): Player {

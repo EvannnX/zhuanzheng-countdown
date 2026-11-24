@@ -18,7 +18,7 @@ import { clamp, dist } from '../../shared/geometry.ts';
 import type { Site } from '../../shared/tasks.ts';
 import type { Command, RankRow } from '../../shared/protocol.ts';
 import { homeSpawn } from '../../shared/world.ts';
-import { balanceCrate, buy, cancelBusy, finishMinigame, startAct, tickHolds } from './acts.ts';
+import { buy, cancelBusy, finishMinigame, startAct, tickHolds } from './acts.ts';
 import { driveInput } from './van.ts';
 import { okrGoal, settleGoal } from './teamwork.ts';
 import { newTaskTitles } from './tasks.ts';
@@ -185,8 +185,6 @@ export function applyCommand(s: GameState, pid: string, cmd: Command): GameState
       return finishMinigame(s, pid, cmd.ok);
     case 'drv':
       return driveInput(s, pid, cmd);
-    case 'bal':
-      return balanceCrate(s, pid, cmd.dir);
     case 'buy':
       return buy(s, pid, cmd.item);
     case 'start': {

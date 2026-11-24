@@ -1,4 +1,5 @@
 import { AWAY } from './i18n/away.ts';
+import { LIFT_EN, LIFT_RULES } from './i18n/lift.ts';
 import { MINIGAMES } from './i18n/minigames.ts';
 import { PROMPTS } from './i18n/prompts.ts';
 import type { Dictionary, Rule } from './i18n/rule.ts';
@@ -23,11 +24,11 @@ const CACHE_LIMIT = 4000;
 const CJK = /[一-鿿]/;
 
 /** Every English dictionary, by domain. The game's own text (Chinese) is the key. */
-export const DICTIONARIES: Readonly<Record<string, Dictionary>> = { ui: UI, world: WORLD, tasks: TASKS_EN, minigames: MINIGAMES, prompts: PROMPTS, toasts: TOASTS, scenes: SCENES, story: STORY, subway: SUBWAY, away: AWAY };
+export const DICTIONARIES: Readonly<Record<string, Dictionary>> = { ui: UI, world: WORLD, tasks: TASKS_EN, minigames: MINIGAMES, prompts: PROMPTS, toasts: TOASTS, scenes: SCENES, story: STORY, subway: SUBWAY, away: AWAY, lift: LIFT_EN };
 
 const EXACT: ReadonlyMap<string, string> = new Map(Object.values(DICTIONARIES).flatMap((dict) => Object.entries(dict)));
 /** Server lines first; the generic shapes at the end of the client rules catch what is left. */
-const RULES: readonly Rule[] = [...SUBWAY_RULES, ...SERVER_RULES, ...AWAY_RULES, ...CLIENT_RULES];
+const RULES: readonly Rule[] = [...LIFT_RULES, ...SUBWAY_RULES, ...SERVER_RULES, ...AWAY_RULES, ...CLIENT_RULES];
 
 const isLang = (value: unknown): value is Lang => value === 'zh' || value === 'en';
 

@@ -72,12 +72,15 @@ export function makeEntities(): Entities {
   let wantedNpc = '';
   let self: Character | null = null;
   let selfLook = -1;
+  let selfName = '';
   let selfAt = { x: 0, y: 0, z: 0, yaw: 0 };
-  const ensureSelf = (lookIndex: number): Character => {
-    if (self && selfLook === lookIndex) return self;
+  /** Your own body carries your name too: it is what the others (and the films) see. */
+  const ensureSelf = (lookIndex: number, name = selfName): Character => {
+    if (self && selfLook === lookIndex && selfName === name) return self;
     self?.dispose();
     selfLook = lookIndex;
-    self = makeCharacter(PLAYER_LOOKS[lookIndex % PLAYER_LOOKS.length], '', 0, 0, 0, true);
+    selfName = name;
+    self = makeCharacter(PLAYER_LOOKS[lookIndex % PLAYER_LOOKS.length], name, 0, 0, 0, true);
     self.root.visible = false;
     root.add(self.root);
     return self;
@@ -115,7 +118,7 @@ export function makeEntities(): Entities {
       const alive = new Set<string>();
       for (const p of snap.players) {
         if (p.id === snap.you.id) {
-          const body = ensureSelf(p.look);
+          const body = ensureSelf(p.look, p.name);
           body.setStatus(p.status, p.carrying, p.fired);
           body.setOutfit(p.pajamas);
           continue;

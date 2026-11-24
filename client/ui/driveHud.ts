@@ -33,7 +33,7 @@ function advise(van: VanView, fix: NavFix, since: number): Advice {
   if (van.stalled) return { arrow: '💥', text: '追尾了，对方司机正在理论…', tone: 'warn' };
   const red = CROSSINGS.find((c) => Math.abs(van.z - c.z) < 10 && c.x - van.x > 0 && c.x - van.x < RED_WARNING_METERS && lightAt(c, since) !== 'green');
   if (red) return { arrow: '🔴', text: '前方红灯，停在线后！', tone: 'warn' };
-  if (fix.target.id === GOAL) return inBay({ ...van }) ? { arrow: '🅿️', text: '就是这儿：踩住刹车，停稳别动', tone: 'good' } : { arrow: '⬆', text: '到了：减速，停进黄框', tone: '' };
+  if (fix.target.id === GOAL) return inBay({ ...van }) ? { arrow: '🅿️', text: '就是这儿：按住 S 刹停，停稳就算到', tone: 'good' } : { arrow: '⬆', text: '停进黄框里：松开 W 慢慢溜进去', tone: '' };
   if (Math.abs(angleDiff(yawTo(van, fix.target), van.heading)) > U_TURN_ANGLE) return { arrow: '↩', text: '走错了，请掉头', tone: 'warn' };
   const next = fix.next;
   if (!next) return { arrow: '⬆', text: '一直开进仓库院子', tone: '' };
@@ -110,20 +110,29 @@ export function createDriveHud(parent: HTMLElement): DriveHud {
   root.append(panel, map);
   parent.append(root);
   const ctx = map.getContext('2d');
+  let drawn: VanView | null = null;
+  let shown = '';
 
   return {
     update(van, time) {
       root.hidden = van === null;
-      if (!van) return;
+      // The van only changes when a snapshot arrives: there is nothing to redraw in between.
+      if (!van || van === drawn) return;
+      drawn = van;
       const fix = navAt(van, van.heading);
       const advice = advise(van, fix, time - van.startedAt);
-      setChildren(panel, [
-        h('div', `drive-nav ${advice.tone}`, h('b', '', advice.arrow), h('span', '', advice.text)),
-        h('div', 'drive-row', h('span', 'drive-speed', `${Math.round(Math.abs(van.speed) * KMH)} km/h`), h('span', '', `还剩 ${Math.round(fix.remaining)} 米`)),
-        cargoRow(van),
-        van.auto && !van.parked ? h('div', 'drive-auto', van.role === 'driver' ? '导航代驾中｜按一下 W A S D 接管' : '司机走神了｜导航在龟速代驾') : null,
-        h('small', '', ROLE_TEXT[van.role]),
-      ]);
+      const lines = [advice.arrow, advice.text, advice.tone, `${Math.round(Math.abs(van.speed) * KMH)} km/h`, `还剩 ${Math.round(fix.remaining / 5) * 5} 米`, String(Math.round(van.cargo.slip * 20)), String(van.cargo.dropped), String(van.auto), van.role];
+      const key = lines.join('|');
+      if (key !== shown) {
+        shown = key;
+        setChildren(panel, [
+          h('div', `drive-nav ${advice.tone}`, h('b', '', advice.arrow), h('span', '', advice.text)),
+          h('div', 'drive-row', h('span', 'drive-speed', lines[3]), h('span', '', lines[4])),
+          cargoRow(van),
+          van.auto && !van.parked ? h('div', 'drive-auto', van.role === 'driver' ? '导航代驾中｜按一下 W A S D 接管' : '司机走神了｜导航在龟速代驾') : null,
+          h('small', '', ROLE_TEXT[van.role]),
+        ]);
+      }
       const showMap = van.role === 'navigator' && !van.parked;
       map.hidden = !showMap;
       if (showMap && ctx) drawMap(ctx, van, fix);

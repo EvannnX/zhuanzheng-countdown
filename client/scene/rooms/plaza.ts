@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AVENUE, CROSSWALK } from '../../../shared/hazards.ts';
 import { TOWER_DOOR, TOWER_FACADE_Z, TOWER_LOBBY, areaById } from '../../../shared/world.ts';
+import { TOWER, towerShaft } from '../cityKit.ts';
 import { towerGeometry } from '../exterior.ts';
 import { ball, box, cyl, glass, glow, group, rbox, shiny, textPlane, turn } from '../kit.ts';
 import { at, bin } from '../parts.ts';
@@ -120,9 +121,9 @@ function signals(): THREE.Object3D[] {
 
 /** Glass ground floor with the revolving-door drum, canopy and name; the lobby shows through. */
 function towerFront(): THREE.Object3D[] {
-  const tower = new THREE.Mesh(towerGeometry(P.x1 - P.x0 + 8, 90, 16), new THREE.MeshLambertMaterial({ map: facade('#c9d3dc', '#3f6f8f', 91) }));
-  tower.position.set(MID_X, BASE_H + 45, TOWER_FACADE_Z + 8.2);
-  const sign = turn(textPlane('WHALE JUMP  鲸跃科技', 9, 1, { bg: '#0f2a5f', fg: '#ffffff' }), Math.PI);
+  // The same shaft, skin and height the office floor sits in (scene/cityKit.ts).
+  const tower = towerShaft(MID_X, TOWER_FACADE_Z);
+  const sign = turn(textPlane(TOWER.name, 9, 1, { bg: TOWER.navy, fg: '#ffffff' }), Math.PI);
   sign.position.set(DOOR_X, 4.6, TOWER_FACADE_Z - 0.32);
   const motto = turn(textPlane('把公司当成家', 3.6, 0.34, { bg: '#e5e7eb', fg: '#0f2a5f' }), Math.PI);
   motto.position.set(DOOR_X, 3.5, TOWER_FACADE_Z - 3.02);

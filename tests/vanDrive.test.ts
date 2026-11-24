@@ -250,7 +250,6 @@ describe('the shuttle crew', () => {
     expect(tried.vans[0].drive?.pose.x).toBeCloseTo(START_POSE.x, 5);
     expect(parseClientMsg(JSON.stringify({ t: 'drv', steer: 9, gas: -9 }))).toEqual({ t: 'drv', steer: 1, gas: -1 });
     expect(parseClientMsg(JSON.stringify({ t: 'drv', steer: 'x', gas: 0 }))).toBeNull();
-    expect(parseClientMsg(JSON.stringify({ t: 'bal', dir: 2 }))).toBeNull();
   });
 
   test('a right call at the junction pays the navigator; a wrong one is blamed on them', () => {

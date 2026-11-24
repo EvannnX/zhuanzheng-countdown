@@ -51,7 +51,7 @@ export function cycleWith(id: ServiceId, station: number, dir: Dir, from: number
 }
 
 /** Wait on the platform (well back from the edge) for a train of this kind, then walk in through `door`. */
-export function boardTrain(s0: GameState, pid: string, id: ServiceId, door = 2): GameState {
+export function boardTrain(s0: GameState, pid: string, id: ServiceId, door = 1): GameState {
   const p = s0.players[pid];
   const waiting = walk(s0, pid, byDoor(door));
   const cycle = cycleWith(id, p.stop, p.lineDir, cycleOf(waiting.time) + 1);
