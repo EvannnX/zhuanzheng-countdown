@@ -4,6 +4,7 @@ import { TRAIN_DOOR_XS } from '../../shared/world.ts';
 import { fuse } from './fuse.ts';
 import { box, group } from './kit.ts';
 import { CAR, DOOR, cabParts, carShellParts, leafParts, riderParts, riderSetCount } from './metroCar.ts';
+import { FAR_TRACK } from './rooms/subwayFar.ts';
 import { TRACK_Z, TUNNEL } from './rooms/tunnel.ts';
 
 const CAR_INDICES = [-2, -1, 0, 1, 2];
@@ -109,8 +110,40 @@ function buildCars(): Car[] {
   });
 }
 
+/** The uptown train runs half a headway out of step, so one is usually in sight while you wait for yours. */
+const FAR_PHASE = TRAIN.period / 2;
+/** A car may poke this far past the station end: the black tunnel mouth hides the rest. */
+const FAR_OVERHANG = CAR.body / 2;
+
+/**
+ * The train on the opposite track: the same cars turned round, running the
+ * other way and opening onto the far platform. Scenery only, nobody boards it.
+ */
+function makeFarTrain(): Metro {
+  const cars = buildCars();
+  const train = group(TRAIN_X, 0, FAR_TRACK.z, ...cars.map((c) => c.root));
+  train.rotation.y = Math.PI;
+  return {
+    root: train,
+    update(t) {
+      const time = t + FAR_PHASE;
+      const x = TRAIN_X - drawnOffset(time);
+      const open = doorOpenness(time) * DOOR.slide;
+      train.position.x = x;
+      for (const car of cars) {
+        // The train is turned round, so its cars sit at mirrored offsets.
+        const carX = x - car.x;
+        car.root.visible = carX > FAR_TRACK.x0 - FAR_OVERHANG && carX < FAR_TRACK.x1 + FAR_OVERHANG;
+        if (car.opens) for (const leaf of car.leaves) leaf.mesh.position.x = leaf.home + leaf.side * open;
+      }
+      train.visible = cars.some((car) => car.root.visible);
+    },
+  };
+}
+
 /** The platform train: hollow cars you can see into, drawn only while inside the modelled tunnel. */
 export function makeMetro(): Metro {
+  const far = makeFarTrain();
   const cars = buildCars();
   const train = group(TRAIN_X, 0, 0, ...cars.map((c) => c.root));
   const coming = distantLamps(TUNNEL.x0 + 0.3, '#fff7d6');
@@ -124,8 +157,9 @@ export function makeMetro(): Metro {
     }
   };
   return {
-    root: group(0, 0, TRACK_Z, train, coming.root, going.root),
+    root: group(0, 0, 0, group(0, 0, TRACK_Z, train, coming.root, going.root), far.root),
     update(t) {
+      far.update(t);
       const x = TRAIN_X + drawnOffset(t);
       train.position.x = x;
       placeCars(x, doorOpenness(t) * DOOR.slide);

@@ -16,6 +16,8 @@ const LENGTH = X1 - X0;
 const MID_X = (X0 + X1) / 2;
 /** z of each band, walking away from the near platform. */
 const FAR = { divider: STATION.z1, track: 612.1, thirdRail: 610.7, edge: 614, back: 619 } as const;
+/** Centre line of the uptown track, and the stretch of it that can be seen from the station. */
+export const FAR_TRACK = { z: FAR.track, x0: X0, x1: X1 } as const;
 const PLATFORM_DEPTH = FAR.back - FAR.edge;
 const PLATFORM_MID_Z = (FAR.edge + FAR.back) / 2;
 const IRON = '#1f5c4a';
