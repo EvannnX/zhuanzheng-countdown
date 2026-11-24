@@ -110,8 +110,18 @@ export function createRoomManager() {
     return { playerId: msg.id, code: msg.code };
   };
 
+  /** The seat a client-chosen key already holds, if its first request got through before the connection dropped. */
+  const seatOf = (key: string): { code: string; id: string } | null => {
+    for (const [code, room] of rooms) {
+      for (const [id, held] of room.keys) if (held === key && room.state.players[id]) return { code, id };
+    }
+    return null;
+  };
+
   const enter = (socket: WebSocket, msg: Extract<ClientMsg, { t: 'create' | 'join' | 'rejoin' }>): Session | null => {
     if (msg.t === 'rejoin') return rejoin(socket, msg);
+    const held = msg.key ? seatOf(msg.key) : null;
+    if (held && msg.key) return rejoin(socket, { t: 'rejoin', ...held, key: msg.key });
     const code = msg.t === 'join' ? msg.code : newCode();
     if (msg.t === 'create' && (code === null || rooms.size >= MAX_ROOMS)) {
       send(socket, { t: 'error', text: '服务器房间已满，请稍后再试' });
@@ -137,7 +147,7 @@ export function createRoomManager() {
     };
     const playerId = `p${nextPlayer++}`;
     const state = onJoin(addPlayer(room.state, playerId, msg.name), playerId);
-    const key = randomUUID();
+    const key = msg.key ?? randomUUID();
     rooms.set(roomCode, { ...room, state, sockets: new Map([...room.sockets, [playerId, socket]]), keys: new Map([...room.keys, [playerId, key]]) });
     send(socket, { t: 'joined', id: playerId, code: roomCode, key });
     console.log(`[room ${roomCode}] ${msg.name} joined as ${playerId}`);

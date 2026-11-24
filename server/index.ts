@@ -84,6 +84,8 @@ const http = createServer((req, res) => {
 const manager = createRoomManager();
 const wss = new WebSocketServer({ server: http, maxPayload: MAX_PAYLOAD_BYTES });
 
+const answered = new WeakSet<WebSocket>();
+
 wss.on('connection', (socket) => {
   let session: Session | null = null;
   let windowStart = Date.now();
@@ -100,6 +102,9 @@ wss.on('connection', (socket) => {
 
     const msg = parseClientMsg(raw.toString());
     if (!msg) return;
+    // Any message proves the client is there, even when a proxy on the way eats ping frames.
+    answered.add(socket);
+    if (msg.t === 'ping') return;
     if (msg.t === 'create' || msg.t === 'join' || msg.t === 'rejoin') {
       if (!session) session = manager.enter(socket, msg);
       return;
@@ -116,7 +121,6 @@ wss.on('connection', (socket) => {
 
 // Heartbeat: a socket that did not answer the last ping is dead (laptop lid, Wi-Fi drop) and is closed,
 // which frees the seat for a reconnect instead of leaving a frozen player in the room.
-const answered = new WeakSet<WebSocket>();
 wss.on('connection', (socket) => {
   answered.add(socket);
   socket.on('pong', () => answered.add(socket));

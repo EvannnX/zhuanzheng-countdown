@@ -168,8 +168,11 @@ export type Command =
 
 export type ClientMsg =
   | Command
-  | { readonly t: 'create'; readonly name: string }
-  | { readonly t: 'join'; readonly name: string; readonly code: string }
+  /** `key` is the seat secret the client picked: sending the same request again is harmless, it finds the same seat. */
+  | { readonly t: 'create'; readonly name: string; readonly key?: string }
+  | { readonly t: 'join'; readonly name: string; readonly code: string; readonly key?: string }
+  /** Keep-alive for proxies that swallow WebSocket ping frames. */
+  | { readonly t: 'ping' }
   /** Take your seat back after a dropped connection; `key` was issued with `joined`. */
   | { readonly t: 'rejoin'; readonly code: string; readonly id: string; readonly key: string };
 
@@ -186,6 +189,10 @@ export function cleanName(raw: string): string {
 
 /** Validate an untrusted client message. Returns null when malformed. */
 const MAX_KEY_LENGTH = 64;
+
+const MIN_KEY_LENGTH = 16;
+/** A client-chosen seat secret is only accepted when it is long enough to be unguessable. */
+const seatKey = (v: unknown): { key?: string } => (typeof v === 'string' && v.length >= MIN_KEY_LENGTH && v.length <= MAX_KEY_LENGTH ? { key: v } : {});
 
 export function parseClientMsg(raw: string): ClientMsg | null {
   let data: unknown;
@@ -211,13 +218,15 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       return typeof m.ok === 'boolean' ? { t: 'mg', ok: m.ok } : null;
     case 'buy':
       return SHOP.some((i) => i.id === m.item) ? { t: 'buy', item: m.item as ShopItemId } : null;
+    case 'ping':
+      return { t: 'ping' };
     case 'create':
-      return isStr(m.name, 64) ? { t: 'create', name: cleanName(m.name) } : null;
+      return isStr(m.name, 64) ? { t: 'create', name: cleanName(m.name), ...seatKey(m.key) } : null;
     case 'rejoin':
       return typeof m.code === 'string' && ROOM_CODE.test(m.code) && isStr(m.id, MAX_TARGET_LENGTH) && isStr(m.key, MAX_KEY_LENGTH) ? { t: 'rejoin', code: m.code, id: m.id, key: m.key } : null;
     case 'join':
       return isStr(m.name, 64) && typeof m.code === 'string' && ROOM_CODE.test(m.code)
-        ? { t: 'join', name: cleanName(m.name), code: m.code }
+        ? { t: 'join', name: cleanName(m.name), code: m.code, ...seatKey(m.key) }
         : null;
     default:
       return null;

@@ -6,6 +6,16 @@ export interface Net {
 }
 
 const RETRY_MS = 1500;
+const KEEP_ALIVE_MS = 4000;
+const KEY_BYTES = 16;
+
+/** A seat secret made here, so a request that has to be sent twice still lands on one seat. */
+function newKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(KEY_BYTES));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+type Entry = Extract<ClientMsg, { t: 'create' | 'join' }>;
 
 function serverUrl(): string {
   const secure = location.protocol === 'https:';
@@ -23,12 +33,19 @@ export function connect(onMessage: (msg: ServerMsg) => void, onClose: (reason: s
   let socket: WebSocket | null = null;
   let seat: { code: string; id: string; key: string } | null = null;
   let droppedAt = 0;
+  /** The create/join that has been sent but not yet answered with `joined`. */
+  let pending: Entry | null = null;
 
   const listen = (ws: WebSocket): void => {
     ws.addEventListener('message', (event) => {
       try {
         const msg = JSON.parse(String(event.data)) as ServerMsg;
-        if (msg.t === 'joined') seat = { code: msg.code, id: msg.id, key: msg.key };
+        if (msg.t === 'joined') {
+          seat = { code: msg.code, id: msg.id, key: msg.key };
+          pending = null;
+        }
+        // A refused request (no such room, room full) is over: do not send it again.
+        if (msg.t === 'error') pending = null;
         // The seat was given away while we were gone: stop retrying.
         if (msg.t === 'error' && droppedAt > 0) seat = null;
         onMessage(msg);
@@ -39,14 +56,14 @@ export function connect(onMessage: (msg: ServerMsg) => void, onClose: (reason: s
   };
 
   const retry = (): void => {
-    if (!seat || Date.now() - droppedAt > RECONNECT_GRACE_MS) return onClose('和服务器的连接断开了，请刷新页面重新进入');
-    const held = seat;
+    const again: ClientMsg | null = seat ? { t: 'rejoin', ...seat } : pending;
+    if (!again || Date.now() - droppedAt > RECONNECT_GRACE_MS) return onClose('和服务器的连接断开了，请刷新页面重新进入');
     const ws = new WebSocket(serverUrl());
     listen(ws);
     ws.addEventListener('open', () => {
       socket = ws;
       droppedAt = 0;
-      ws.send(JSON.stringify({ t: 'rejoin', ...held } satisfies ClientMsg));
+      ws.send(JSON.stringify(again));
       onStatus('重新连上了');
       ws.addEventListener('close', dropped);
     });
@@ -68,9 +85,14 @@ export function connect(onMessage: (msg: ServerMsg) => void, onClose: (reason: s
       socket = first;
       resolve({
         send(msg) {
-          if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
+          const out = msg.t === 'create' || msg.t === 'join' ? { ...msg, key: newKey() } : msg;
+          if (out.t === 'create' || out.t === 'join') pending = out;
+          if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(out));
         },
       });
+      window.setInterval(() => {
+        if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ t: 'ping' } satisfies ClientMsg));
+      }, KEEP_ALIVE_MS);
     });
     first.addEventListener('close', () => {
       if (opened) dropped();
