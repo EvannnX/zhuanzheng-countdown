@@ -1,4 +1,4 @@
-import { TRAIN, type Lane } from '../shared/hazards.ts';
+import { FAR_TRAIN_PHASE, TRAIN, type Lane } from '../shared/hazards.ts';
 import type { AreaId } from '../shared/world.ts';
 import type { Cue } from './soundCues.ts';
 
@@ -86,6 +86,10 @@ export const TRAIN_CUES: readonly Cue<ShotId>[] = [
   { at: TRAIN.open - DOOR_CLOSE_LEAD, sound: 'doorClose' },
   { at: TRAIN.open - TRAIN_DEPART_LEAD, sound: 'trainPass' },
 ];
+
+/** The same sounds for the train across the tracks: later by its phase, and quieter for the distance. */
+export const FAR_TRAIN_CUES: readonly Cue<ShotId>[] = TRAIN_CUES.map((cue) => ({ ...cue, at: (cue.at - FAR_TRAIN_PHASE + TRAIN.period) % TRAIN.period }));
+export const FAR_TRAIN_VOLUME = 0.45;
 
 const STEP_VOLUME = 0.22;
 export const SHOT_VOLUMES: Record<ShotId, number> = {

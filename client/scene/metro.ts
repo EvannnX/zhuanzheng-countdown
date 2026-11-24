@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TRAIN, trainAt } from '../../shared/hazards.ts';
+import { FAR_TRAIN_PHASE, TRAIN, trainAt } from '../../shared/hazards.ts';
 import { TRAIN_DOOR_XS } from '../../shared/world.ts';
 import { fuse } from './fuse.ts';
 import { box, group } from './kit.ts';
@@ -110,8 +110,6 @@ function buildCars(): Car[] {
   });
 }
 
-/** The uptown train runs half a headway out of step, so one is usually in sight while you wait for yours. */
-const FAR_PHASE = TRAIN.period / 2;
 /** A car may poke this far past the station end: the black tunnel mouth hides the rest. */
 const FAR_OVERHANG = CAR.body / 2;
 
@@ -126,7 +124,7 @@ function makeFarTrain(): Metro {
   return {
     root: train,
     update(t) {
-      const time = t + FAR_PHASE;
+      const time = t + FAR_TRAIN_PHASE;
       const x = TRAIN_X - drawnOffset(time);
       const open = doorOpenness(time) * DOOR.slide;
       train.position.x = x;

@@ -64,3 +64,16 @@ describe('strideAfter', () => {
     expect(strideAfter(0.5, 80)).toEqual({ carried: 0, hasStepped: false });
   });
 });
+
+describe('the train across the tracks', () => {
+  test('its doors are heard opening when it has stopped, half a headway after yours', async () => {
+    const { FAR_TRAIN_CUES } = await import('../client/soundscapeScenes.ts');
+    const { FAR_TRAIN_PHASE, TRAIN, trainAt } = await import('../shared/hazards.ts');
+    const doorOpen = FAR_TRAIN_CUES.find((cue) => cue.sound === 'doorOpen');
+
+    expect(doorOpen).toBeDefined();
+    const farClock = (doorOpen?.at ?? 0) + FAR_TRAIN_PHASE + 0.01;
+    expect(trainAt(farClock).doorsOpen).toBe(true);
+    expect(cuesCrossed(FAR_TRAIN_CUES, TRAIN.period, (doorOpen?.at ?? 0) - 0.1, (doorOpen?.at ?? 0) + 0.1)).toContain('doorOpen');
+  });
+});

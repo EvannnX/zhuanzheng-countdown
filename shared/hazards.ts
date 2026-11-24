@@ -120,6 +120,9 @@ export function laneHit(area: AreaId, x: number, z: number, t: number): Lane | n
 
 export const TRAIN = { period: 16, arrive: 2, open: 9, leave: 11, travel: 46 } as const;
 
+/** The train on the opposite track runs half a headway out of step with yours (scenery and sound only). */
+export const FAR_TRAIN_PHASE = TRAIN.period / 2;
+
 export interface TrainState {
   /** Index of the current train since the day began. */
   readonly cycle: number;

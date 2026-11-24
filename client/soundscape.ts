@@ -16,6 +16,8 @@ import {
   STEP_SHOTS,
   TRAIN_AREA,
   TRAIN_CUES,
+  FAR_TRAIN_CUES,
+  FAR_TRAIN_VOLUME,
   VEHICLE_SOUNDS,
   type LoopId,
   type MusicTrack,
@@ -75,6 +77,7 @@ function playEvents(bank: Bank, before: Memory, area: AreaId, listener: Listener
   if (!listener || !previous) return 0;
   if (area === TRAIN_AREA) {
     for (const sound of cuesCrossed(TRAIN_CUES, TRAIN.period, previous.time, listener.time)) bank.play(sound, SHOT_VOLUMES[sound]);
+    for (const sound of cuesCrossed(FAR_TRAIN_CUES, TRAIN.period, previous.time, listener.time)) bank.play(sound, SHOT_VOLUMES[sound] * FAR_TRAIN_VOLUME);
   }
   const step = STEP_SHOTS[Math.floor(Math.random() * STEP_SHOTS.length)] as ShotId;
   if (previous.airborne && !listener.airborne) bank.play(step, SHOT_VOLUMES[step] * LAND_BOOST);
