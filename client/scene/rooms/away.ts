@@ -83,7 +83,7 @@ function streetDecor(): THREE.Object3D[] {
     box(3, 2.4, 0.06, '#5a3519', 116, 1.2, 600.02),
     ...shop('DELI 便利店 24h', 604.5, 'w', '#16a34a'),
     ...shop('PIZZA 99¢ 披萨', 620, 'w', '#dc2626'),
-    ...shop('BAGELS 贝果 · 咖啡', 634.5, 'w', '#1d4ed8'),
+    ...shop('BAGELS 贝果｜咖啡', 634.5, 'w', '#1d4ed8'),
     ...shop('COFFEE 打工人咖啡', 604.5, 'e', '#92400e'),
     ...shop('LAUNDROMAT 洗衣房', 634.5, 'e', '#7c3aed'),
     ...roads,
@@ -101,7 +101,7 @@ function streetDecor(): THREE.Object3D[] {
     ...[[109, 604], [122, 620.5], [112, 634]].map(([x, z]) => cyl(0.4, 0.4, 0.012, '#57534e', x, 0.008, z, 16)),
     at(102.2, 613.2 - 9, Math.PI / 2, rbox(1.8, 2.2, 1.2, '#1e3a8a', 0, 1.1, 0, 0.04), box(1.6, 0.9, 0.04, glass('#bfe3f5', 0.5), 0, 1.4, 0.61), box(2, 0.1, 1.6, '#1e3a8a', 0, 2.25, 0.1), ...[-0.5, 0, 0.5].map((x, i) => rbox(0.36, 0.5, 0.04, pick(['#fde047', '#f87171', '#86efac'], i), x, 0.5, 0.63, 0.01))),
     ...[606, 632].map((z) => {
-      const banner = textPlane(z < 620 ? '创建文明城市 · 上班不要跑' : '距离转正还有很远', 14, 0.7, { bg: '#dc2626', fg: '#fde68a' });
+      const banner = textPlane(z < 620 ? '创建文明城市｜上班不要跑' : '距离转正还有很远', 14, 0.7, { bg: '#dc2626', fg: '#fde68a' });
       banner.position.set(116, 5.2, z);
       banner.rotation.y = Math.PI;
       return group(0, 0, 0, banner, cyl(0.02, 0.02, 32, STEEL, 116, 5.6, z, 4).rotateZ(Math.PI / 2));

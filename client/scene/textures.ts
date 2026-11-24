@@ -258,7 +258,7 @@ function drawScreen(ctx: Ctx, w: number, h: number, kind: ScreenKind): void {
     bar(0, 0, w, 30, '#ff7a2f');
     ctx.fillStyle = '#ffffff';
     ctx.font = `800 18px ${FONT}`;
-    ctx.fillText('赋能 · 抓手 · 闭环', 12, 22);
+    ctx.fillText('赋能｜抓手｜闭环', 12, 22);
     for (let i = 0; i < 4; i++) bar(16, 48 + i * 20, 120 + rnd() * 60, 8, '#94a3b8');
     ctx.fillStyle = '#1d4ed8';
     ctx.beginPath();
@@ -277,7 +277,7 @@ function drawScreen(ctx: Ctx, w: number, h: number, kind: ScreenKind): void {
   ctx.textAlign = 'center';
   ctx.fillText('09:00', w / 2, h / 2);
   ctx.font = `600 13px ${FONT}`;
-  ctx.fillText('鲸跃科技 · 打卡成功', w / 2, h / 2 + 24);
+  ctx.fillText('鲸跃科技｜打卡成功', w / 2, h / 2 + 24);
 }
 
 /** Fake desktop contents for monitors. Cached: every screen of one kind shares a texture. */

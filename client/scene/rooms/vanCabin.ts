@@ -114,7 +114,7 @@ function navFace(w: number, h: number): THREE.Mesh {
     ctx.fillStyle = '#e2e8f0';
     ctx.font = '800 22px "PingFang SC", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('导航 → 甲方仓库 · 前方掉头', cw / 2, 25);
+    ctx.fillText('导航 → 甲方仓库｜前方掉头', cw / 2, 25);
   });
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map }));
 }
@@ -163,7 +163,7 @@ function centreStack(): THREE.Object3D[] {
 /** Windscreen, its frame, the visors, the rear-view mirror and the banner over it. */
 function windscreen(roof: number): THREE.Object3D[] {
   const head = roof - 0.22;
-  const tag = textPlane('外派专线 · 车费从 KPI 里扣', 1.3, 0.13, { bg: BRAND, fg: '#ffffff' });
+  const tag = textPlane('外派专线｜车费从 KPI 里扣', 1.3, 0.13, { bg: BRAND, fg: '#ffffff' });
   tag.position.set(CX, roof - 0.11, NOSE + 0.085);
   const charm = textPlane('KPI', 0.07, 0.09, { bg: BRAND, fg: '#ffffff' });
   charm.position.set(CX, 1.33, NOSE + 0.24);

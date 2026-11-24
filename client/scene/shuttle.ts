@@ -58,7 +58,7 @@ function livery(): THREE.Object3D[] {
     box(stripeLength, 0.2, HALF * 2 + 0.02, NAVY, 0, 1.02, 0),
     box(stripeLength, 0.07, HALF * 2 + 0.02, ORANGE, 0, 1.2, 0),
     decal('鲸跃科技  WHALE JUMP', 2.1, 0.26, { bg: PAINT, fg: NAVY, lit: false }, -1.15, 1.5, STREET * (HALF - 0.008), FACE.left),
-    decal('把公司当成家 · 把班车当成床', 2.1, 0.13, { bg: NAVY, fg: '#ffffff', lit: false }, -1.15, 1.02, STREET * (HALF + 0.014), FACE.left),
+    decal('把公司当成家｜把班车当成床', 2.1, 0.13, { bg: NAVY, fg: '#ffffff', lit: false }, -1.15, 1.02, STREET * (HALF + 0.014), FACE.left),
     decal('外派班车 → 甲方仓库', 1.9, 0.28, { bg: ORANGE, fg: '#ffffff' }, -1.5, 1.5, KERB * (HALF - 0.008), FACE.right),
     decal('鲸跃科技', 0.8, 0.13, { bg: NAVY, fg: '#ffffff', lit: false }, 0.9, 1.02, KERB * (HALF + 0.014), FACE.right),
     decal('外派', 0.9, 0.2, { bg: BLACK, fg: AMBER }, CAB_FRONT + 0.012, ROOF - 0.2, 0, FACE.front),
@@ -110,7 +110,7 @@ function nose(): THREE.Object3D[] {
       turn(cyl(0.06, 0.06, 0.03, glow(HEADLIGHT), x + 0.07, 0.5, s * 0.72, 12), 0, 0, Math.PI / 2),
     ]),
     box(0.03, 0.12, 0.5, shiny(TRIM), x + 0.07, 0.36, 0),
-    decal('沪A·KPI96', 0.46, 0.13, PLATE, x + 0.074, 0.5, 0, FACE.front),
+    decal('沪A｜KPI96', 0.46, 0.13, PLATE, x + 0.074, 0.5, 0, FACE.front),
     // wipers parked on the glass
     ...SIDES.map((s) => turn(box(0.02, 0.02, 0.62, BLACK, 1.99, BELT + 0.07, s * 0.42), 0, 0.12 * s)),
   ];
@@ -129,7 +129,7 @@ function tail(): THREE.Object3D[] {
       rbox(0.04, 0.05, 0.16, TRIM, x - 0.012, 1.3, s * 0.1, 0.012),
     ]),
     box(0.04, 0.05, 0.6, glow(TAIL), x, ROOF - 0.08, 0),
-    decal('沪A·KPI96', 0.46, 0.13, PLATE, x - 0.066, 0.74, 0, FACE.back),
+    decal('沪A｜KPI96', 0.46, 0.13, PLATE, x - 0.066, 0.74, 0, FACE.back),
     decal('司机是实习生\n请保持车距', 0.66, 0.26, { bg: '#fde047', fg: '#111111', lit: false }, x - 0.004, 1.5, 0.42, FACE.back),
     turn(cyl(0.035, 0.035, 0.3, shiny(CHROME), x + 0.1, 0.3, -0.6, 8), 0, 0, Math.PI / 2),
   ];

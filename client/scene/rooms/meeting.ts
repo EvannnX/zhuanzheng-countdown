@@ -43,7 +43,7 @@ function decor(): THREE.Object3D[] {
       0, 0, 0,
       rbox(3.6, 1.6, 0.04, shiny(STEEL), 0, 0, 0.02, 0.01),
       (() => {
-        const face = textPlane('Q4 目标：\n赋能 · 抓手 · 闭环', 3.46, 1.46, { bg: '#ffffff', fg: '#1d4ed8', lit: false });
+        const face = textPlane('Q4 目标：\n赋能｜抓手｜闭环', 3.46, 1.46, { bg: '#ffffff', fg: '#1d4ed8', lit: false });
         face.position.z = 0.042;
         return face;
       })(),

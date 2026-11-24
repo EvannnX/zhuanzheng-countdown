@@ -189,7 +189,7 @@ function decor(): THREE.Object3D[] {
     pendant(8.3, 25.6),
     at(7.8, 27.3, 0, plant('tree', 0.95)),
     at(3.2, 18.2, 0, bin('#9ca3af')),
-    hang(textPlane('TODAY 今日供应\nBAGEL 贝果 · LOX 熏鲑鱼\nDRIP COFFEE 滴滤咖啡\n—— 以上均已被吃完 ——', 1.5, 0.95, { bg: '#18181b', fg: '#f8f4e3', border: '#b98a55' }), 'w', 0, 26.75, 1.75),
+    hang(textPlane('TODAY 今日供应\nBAGEL 贝果｜LOX 熏鲑鱼\nDRIP COFFEE 滴滤咖啡\n—— 以上均已被吃完 ——', 1.5, 0.95, { bg: '#18181b', fg: '#f8f4e3', border: '#b98a55' }), 'w', 0, 26.75, 1.75),
     at(6.25, 21.75, 0.4, group(0, 0.78, 0, paperBag())),
   ];
 }

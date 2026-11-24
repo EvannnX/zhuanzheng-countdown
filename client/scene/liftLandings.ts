@@ -28,10 +28,10 @@ const MID = { width: 5.4, depth: 2.7 } as const;
 const OFFICE = { width: 14, depth: 11, deskZ: -8.8, ringZ: -4.5 } as const;
 /** Floors the cars stop at on the way, and who works there. */
 const MID_FLOORS: Readonly<Record<number, string>> = {
-  4: '行政部 · 报销请走流程',
-  5: '客服中心 · 您的来电对我们很重要',
-  8: '市场部 · 正在对齐颗粒度',
-  9: '财务部 · 预算已冻结',
+  4: '行政部｜报销请走流程',
+  5: '客服中心｜您的来电对我们很重要',
+  8: '市场部｜正在对齐颗粒度',
+  9: '财务部｜预算已冻结',
 };
 
 /** Floor, ceiling and the three walls of a landing, with lit panels overhead. */

@@ -90,7 +90,7 @@ function handrails(): THREE.Object3D[] {
 /** The frame of the gap in the station wall: iron jambs, a tiled header and the exit sign across it. */
 function portal(): THREE.Object3D[] {
   const headerH = WALL_HEIGHT - OPENING_HEIGHT;
-  const sign = turn(textPlane('↑ 出口 EXIT · 幸福里', WIDTH - 0.3, 0.4, { bg: SIGN_BLACK, fg: '#ffffff' }), Math.PI / 2);
+  const sign = turn(textPlane('↑ 出口 EXIT｜幸福里', WIDTH - 0.3, 0.4, { bg: SIGN_BLACK, fg: '#ffffff' }), Math.PI / 2);
   sign.position.set(WALL_X + 0.165, OPENING_HEIGHT + 0.38, MID_Z);
   return [
     box(0.2, headerH, WIDTH, TILE, WALL_X, OPENING_HEIGHT + headerH / 2, MID_Z),

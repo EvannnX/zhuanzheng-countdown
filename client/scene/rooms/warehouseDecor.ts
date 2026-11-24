@@ -58,7 +58,7 @@ function freightLift(): THREE.Group {
   const bars = Array.from({ length: 10 }, (_, i) => -width / 2 + 0.14 + i * ((gateTo + width / 2 - 0.14) / 9));
   const pitch = bars[1] - bars[0];
   const cross = Math.hypot(pitch, 0.5);
-  const sign = textPlane('FREIGHT 货梯 · 限载 2000 KG', 2.3, 0.2, { bg: '#18181b', fg: HAZARD });
+  const sign = textPlane('FREIGHT 货梯｜限载 2000 KG', 2.3, 0.2, { bg: '#18181b', fg: HAZARD });
   sign.position.set(0, height + 0.13, 0.098);
   return group(
     0, 0, 0,
@@ -83,7 +83,7 @@ function docks(): THREE.Object3D[] {
       const side = end === 0 ? 'w' : 'e';
       const inward = end === 0 ? 1 : -1;
       return [
-        hang(textPlane(`DOCK ${i * 2 + end + 1} · 叉车出入`, 1.7, 0.16, { bg: '#18181b', fg: HAZARD }), side, x, z, 2.62, 0.296),
+        hang(textPlane(`DOCK ${i * 2 + end + 1}｜叉车出入`, 1.7, 0.16, { bg: '#18181b', fg: HAZARD }), side, x, z, 2.62, 0.296),
         ...[-1.55, 1.55].map((o) => group(x + inward * 0.5, 0, z + o, cyl(0.07, 0.07, 1, shiny(HAZARD), 0, 0.5, 0, 10), cyl(0.075, 0.075, 0.12, DARK, 0, 0.72, 0, 10), cyl(0.1, 0.1, 0.02, DARK, 0, 0.01, 0, 10))),
         ...[-1.1, 1.1].map((o) => box(1.6, 0.006, 0.1, HAZARD, x + inward * 1, 0.004, z + o)),
       ];
@@ -94,7 +94,7 @@ function docks(): THREE.Object3D[] {
 function lettering(): THREE.Object3D[] {
   return [
     hang(ghostLettering(['WHALE JUMP FREIGHT & STORAGE CO.'], 14.6, 0.95), 'n', AREA.z0, 320, 2.2, PAINT_GAP),
-    hang(ghostLettering(['鲸跃物流 · 布鲁克林滨水仓   EST. 1924   BROOKLYN, N.Y.'], 11, 0.36), 'n', AREA.z0, 320, 1.56, PAINT_GAP),
+    hang(ghostLettering(['鲸跃物流｜布鲁克林滨水仓   EST. 1924   BROOKLYN, N.Y.'], 11, 0.36), 'n', AREA.z0, 320, 1.56, PAINT_GAP),
     hang(ghostLettering(['NO SMOKING', '严 禁 烟 火'], 3.6, 1.1), 'w', AREA.x0, 615.65, 1.9, PAINT_GAP),
     hang(ghostLettering(['PIER 12'], 3.4, 1), 'e', AREA.x1, 602.3, 2, PAINT_GAP),
   ];

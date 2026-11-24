@@ -51,7 +51,7 @@ describe('shared game data in English', () => {
   test('items, shop, quiz and coffee order', () => {
     const lines = [
       ...Object.values(ITEM_NAMES),
-      ...SHOP.flatMap((item) => [item.name, item.text, `${item.name} · ${item.text}`, `买到了${item.name}`]),
+      ...SHOP.flatMap((item) => [item.name, item.text, `${item.name}｜${item.text}`, `买到了${item.name}`]),
       ...QUIZ.flatMap((q) => [q.quote, ...q.options, `总监：「${q.quote}」`]),
       ...RECIPE_STAGES.flatMap((stage) => [stage.name, ...stage.options, `${stage.name}选哪个？`]),
       `总监：「${RECIPE_STAGES.map((stage) => stage.options[0]).join('、')}，记住了吗？」`,
@@ -109,7 +109,7 @@ const PLACEHOLDERS: readonly (readonly [RegExp, string])[] = [
 ];
 /** Expressions that mean something else in one particular file. */
 const FILE_PLACEHOLDERS: Readonly<Record<string, readonly (readonly [RegExp, string])[]>> = {
-  'client/ui/hud.ts': [[/^where$/, ' · 外派']],
+  'client/ui/hud.ts': [[/^where$/, '｜外派']],
 };
 const fill = (file: string, expr: string): string => [...(FILE_PLACEHOLDERS[file] ?? []), ...PLACEHOLDERS].find(([re]) => re.test(expr.trim()))?.[1] ?? '3';
 
@@ -174,11 +174,11 @@ describe('lines built from templates', () => {
   });
 
   test('clock, banner and HUD lines', () => {
-    expect(tr('第 2 天 · 合租屋')).toBe('Day 2 · Shared flat');
-    expect(tr('第 2/5 天 · 外派 · 9:05')).toBe('Day 2/5 · Off-site · 9:05');
+    expect(tr('第 2 天｜合租屋')).toBe('Day 2 | Shared flat');
+    expect(tr('第 2/5 天｜外派｜9:05')).toBe('Day 2/5 | Off-site | 9:05');
     expect(tr('⏰ 距离 9:00 打卡还有 42 秒')).toBe('⏰ 42 s until the 9:00 clock-in');
-    expect(tr('🔥 服务器宕机：去打印室抢修 1/3 · 12s')).toBe('🔥 Server down: fix it in the print room 1/3 · 12s');
-    expect(tr('假屏幕 ×2 · 静音拖鞋 · 香蕉皮 ×1')).toBe('Fake screen ×2 · Silent slippers · Banana peel ×1');
+    expect(tr('🔥 服务器宕机：去打印室抢修 1/3｜12s')).toBe('🔥 Server down: fix it in the print room 1/3 | 12s');
+    expect(tr('假屏幕 ×2｜静音拖鞋｜香蕉皮 ×1')).toBe('Fake screen ×2 | Silent slippers | Banana peel ×1');
     expect(tr('✔ 洗漱')).toBe('✔ Wash up');
   });
 
@@ -279,33 +279,33 @@ describe('lines built from templates', () => {
       '翻零食柜…',
       '忙碌…',
       '等同事来搭把手…（走开取消）',
-      '睡着了 · 精力恢复中',
+      '睡着了｜精力恢复中',
     ];
     expect(untranslated(lines)).toEqual([]);
   });
 
   test('HUD panels, room page, transition cards and minigames', () => {
     const lines = [
-      '第 4 天 · 下班结算',
+      '第 4 天｜下班结算',
       '第 4 天结算',
       '15 秒后开始下一天，警告会消掉一次',
-      '转正线 · 只留前 2 名',
-      '下班条件：有人今天做满 60 KPI · 领先 Alex 35',
-      '下班条件：有人今天做满 60 KPI · 领先  0',
-      '部门 OKR 2/5 · 大家一起完成',
+      '转正线｜只留前 2 名',
+      '下班条件：有人今天做满 60 KPI｜领先 Alex 35',
+      '下班条件：有人今天做满 60 KPI｜领先  0',
+      '部门 OKR 2/5｜大家一起完成',
       '已加入 3 / 6',
-      '第 5 天 · 下班',
+      '第 5 天｜下班',
       '1. 洗漱（要排队）',
-      '12 楼 · 临时通知',
-      '一楼大堂 · 出发',
-      '外派 · 物流仓库',
-      '鲸跃科技 · 开工',
+      '12 楼｜临时通知',
+      '一楼大堂｜出发',
+      '外派｜物流仓库',
+      '鲸跃科技｜开工',
       '导航：前方路口 ← 左转',
       '4 / 6 个路口',
       '▼ 签字',
       '⚠️ 卡纸',
-      '老张 · 摸鱼小卖部',
-      '🧯 消防演习：去天台 · 20s',
+      '老张｜摸鱼小卖部',
+      '🧯 消防演习：去天台｜20s',
     ];
     expect(untranslated(lines)).toEqual([]);
   });

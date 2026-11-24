@@ -29,7 +29,7 @@ function makeWordLabels(): WordLabels {
   const printer = STATIONS.find((s) => s.type === 'printer');
   if (printer) alert.position.set(printer.ax, ALERT_Y, printer.az);
   alert.visible = false;
-  const stall = labelSprite(tr('老张 · 摸鱼小卖部'), 0.3, { bg: '#b45309', fg: '#fff7d6' });
+  const stall = labelSprite(tr('老张｜摸鱼小卖部'), 0.3, { bg: '#b45309', fg: '#fff7d6' });
   stall.position.set(STALL_SIGN.x, STALL_SIGN.y, STALL_SIGN.z);
   return { npcArrow, alert, stall };
 }

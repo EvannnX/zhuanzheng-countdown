@@ -131,7 +131,7 @@ function decor(): THREE.Object3D[] {
     hang(wallClock(), 'e', 20, 8.4, 2.3, 0.1),
     ...poster('工位禁止睡觉\n（被发现的话）', 1.5, 0.7, { bg: '#fff7e6', fg: '#c2410c', border: BRAND }, 'e', 20, 12.6, 1.8),
     hanging('产品研发部', 8.8, 5),
-    hanging('需求太多 · 人手太少', 8.8, 12.9),
+    hanging('需求太多｜人手太少', 8.8, 12.9),
     at(0.5, 13.3, Math.PI / 2, waterDispenser()),
     at(1.3, 12.6, 0, rug(2.4, 2, '#f59e0b', '#b45309')),
     at(0.9, 12.9, 0.6, beanBag('#22c55e')),

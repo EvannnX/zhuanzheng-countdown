@@ -44,7 +44,7 @@ const bossDesk: Builder = (w, d) => {
 };
 
 const perfDesk: Builder = (w, d) => {
-  const tag = textPlane('绩效考核 · 机密', 0.6, 0.12, { bg: '#dc2626', fg: '#ffffff' });
+  const tag = textPlane('绩效考核｜机密', 0.6, 0.12, { bg: '#dc2626', fg: '#ffffff' });
   tag.position.set(0, 0.5, d / 2 + 0.012);
   return [
     rbox(w, 0.04, d, '#d6d3d1', 0, 0.74, 0, 0.012),

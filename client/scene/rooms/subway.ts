@@ -79,7 +79,7 @@ const turnstile: Builder = (w, d) => {
 /** Station agent's booth: steel base, glass all round, somebody bored inside. */
 const tokenBooth: Builder = (w, d) => {
   const agent = makeCharacter({ ...STAFF_LOOKS[1], shirt: '#1e3a8a' }, '', 0, 0, Math.PI / 2);
-  const sign = turn(textPlane('站务亭 · 不找零 · 不问路', w - 0.2, 0.26, { bg: SIGN_BLACK, fg: '#ffffff' }), 0);
+  const sign = turn(textPlane('站务亭｜不找零｜不问路', w - 0.2, 0.26, { bg: SIGN_BLACK, fg: '#ffffff' }), 0);
   sign.position.set(0, 2.3, d / 2 + 0.012);
   const side = turn(textPlane('今日延误：全部', d - 0.2, 0.26, { bg: SIGN_BLACK, fg: '#fbbf24' }), Math.PI / 2);
   side.position.set(w / 2 + 0.012, 2.3, 0);
@@ -125,7 +125,7 @@ const subwayEntrance: Builder = (w, d) => {
     ...(lamp ? [cyl(0.1, 0.07, 0.08, IRON_DARK, x, 2.92, z, 10), ball(0.2, glow('#34d399'), x, 3.14, z), ball(0.05, IRON_DARK, x, 3.36, z)] : [ball(0.08, IRON, x, 1.24, z)]),
   ];
   const rail = (x: number): THREE.Object3D[] => [turn(box(0.05, 0.05, 2.4, shiny(STEEL), x, 0.2, 0.05), 0, -0.7), cyl(0.025, 0.025, 0.98, shiny(STEEL), x, 0.49, front - 0.02, 8)];
-  const sign = textPlane('地铁 Subway · 幸福里站', 2.7, 0.34, { bg: SIGN_BLACK, fg: '#ffffff' });
+  const sign = textPlane('地铁 Subway｜幸福里站', 2.7, 0.34, { bg: SIGN_BLACK, fg: '#ffffff' });
   sign.position.set(0.45, 2.62, front + 0.045);
   const tablet = textPlane('下行 ↓ 鲸跃大厦方向', 2.6, 0.4, { bg: MOSAIC, fg: '#ffffff', border: GOLD });
   tablet.position.set(0, 1.95, -d / 2 + 0.22);
@@ -245,7 +245,7 @@ function signage(): THREE.Object3D[] {
   const ad = (text: string, x: number, bg: string, fg: string): THREE.Object3D[] => poster(text, 1.1, 1.5, { bg, fg, border: '#111111' }, 'n', PLATFORM.z0, x, 1.4);
   return [
     overhead(210, 604.2, '鲸跃大厦方向 Downtown', [['7', LINE_7], ['G', LINE_G]]),
-    overhead(220, 604.2, '先下后上 · 挤不上等下班', [['7', LINE_7]]),
+    overhead(220, 604.2, '先下后上｜挤不上等下班', [['7', LINE_7]]),
     exit,
     box(2.3, 0.6, 0.06, '#050505', 214.5, 2.5, 602.9),
     board(0),
@@ -255,7 +255,7 @@ function signage(): THREE.Object3D[] {
     ...ad('租房找我\n押一付三\n离地铁\n步行 40 分钟', 214, '#dc2626', '#fff7d6'),
     ...ad('周末施工\n本线不停\n本站\n班照上', 222, '#fde047', '#111111'),
     ...poster('看到摸鱼 立刻举报\nIf you see something, say something', 2.6, 0.5, { bg: '#111214', fg: '#fbbf24' }, 'e', PLATFORM.x1, 603, 1.6),
-    ...every(232, PLATFORM.x1 - 8, 12).map((x, i) => overhead(x, 604.2, i % 2 === 0 ? '鲸跃大厦方向 Downtown' : '先下后上 · 挤不上等下班', [['7', LINE_7], ['G', LINE_G]])),
+    ...every(232, PLATFORM.x1 - 8, 12).map((x, i) => overhead(x, 604.2, i % 2 === 0 ? '鲸跃大厦方向 Downtown' : '先下后上｜挤不上等下班', [['7', LINE_7], ['G', LINE_G]])),
     ...every(230, PLATFORM.x1 - 4, 8).flatMap((x, i) => ad(MORE_ADS[i % MORE_ADS.length].text, x, MORE_ADS[i % MORE_ADS.length].bg, MORE_ADS[i % MORE_ADS.length].fg)),
     ...poster('禁止进入隧道\nDO NOT ENTER', 0.9, 0.4, { bg: '#b91c1c', fg: '#ffffff' }, 'e', PLATFORM.x1, 605.2, 1.9),
   ];

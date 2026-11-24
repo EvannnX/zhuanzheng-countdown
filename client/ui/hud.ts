@@ -12,7 +12,7 @@ const STAGE_TITLES: Record<Stage, string> = {
   street: '🚦 上班路上',
   subway: '🚇 挤地铁',
   train: '🚇 地铁上',
-  plaza: '🚥 公司楼下 · 过马路',
+  plaza: '🚥 公司楼下｜过马路',
   lobby: '🪪 一楼大堂',
   lift: '🛗 电梯里',
   dispatch: '📋 临时通知：今天外派',
@@ -46,14 +46,14 @@ export interface Hud {
 }
 
 function clockText(snap: Snapshot): string {
-  if (snap.phase === 'lobby') return '入职大厅 · 等待开局';
+  if (snap.phase === 'lobby') return '入职大厅｜等待开局';
   if (snap.phase === 'intro') return '入职培训';
   if (snap.phase === 'final') return '实习期结束';
-  if (snap.phase === 'summary') return `第 ${snap.day} 天 · 下班结算`;
+  if (snap.phase === 'summary') return `第 ${snap.day} 天｜下班结算`;
   const minutes = Math.floor(snap.clock);
   const mm = String(minutes % 60).padStart(2, '0');
-  const where = snap.site === 'warehouse' ? ' · 外派' : '';
-  return `第 ${snap.day}/${snap.totalDays} 天${where} · ${Math.floor(minutes / 60)}:${mm}`;
+  const where = snap.site === 'warehouse' ? '｜外派' : '';
+  return `第 ${snap.day}/${snap.totalDays} 天${where}｜${Math.floor(minutes / 60)}:${mm}`;
 }
 
 function rankRows(rows: readonly RankRow[], meId: string, final: boolean): HTMLElement {
@@ -81,7 +81,7 @@ function panelContent(snap: Snapshot, flags: HudFlags): HTMLElement[] | null {
     return [
       h('h2', '', '老张的摸鱼小卖部'),
       h('p', '', '「年轻人，上班要讲究方法。」（用 KPI 结账）'),
-      h('div', 'rows', ...SHOP.map((item, i) => h('div', 'row', h('b', 'key', String(i + 1)), h('span', '', `${item.name} · ${item.text}`), h('span', '', `${item.price} KPI`), h('span', '', '')))),
+      h('div', 'rows', ...SHOP.map((item, i) => h('div', 'row', h('b', 'key', String(i + 1)), h('span', '', `${item.name}｜${item.text}`), h('span', '', `${item.price} KPI`), h('span', '', '')))),
       h('p', '', '按数字键购买，走开即关闭'),
     ];
   }
@@ -93,7 +93,7 @@ function panelContent(snap: Snapshot, flags: HudFlags): HTMLElement[] | null {
 function liveRank(snap: Snapshot): HTMLElement[] {
   const rows = snap.ranking;
   const quota = promoteQuota(rows.length);
-  const line = h('div', 'cut', `转正线 · 只留前 ${quota} 名`);
+  const line = h('div', 'cut', `转正线｜只留前 ${quota} 名`);
   const cells = rows.map((r, i) =>
     h('div', `row${r.id === snap.you.id ? ' me' : ''}${r.fired ? ' out' : ''}`, h('span', '', r.fired ? '✖' : i === 0 && r.kpi > 0 ? '👑' : String(i + 1)), h('span', 'who', raw(r.name)), h('em', '', r.fired ? '劝退' : `+${r.today}`), h('b', '', String(r.kpi))),
   );
@@ -109,13 +109,13 @@ function stepPips(t: TaskView): HTMLElement[] {
 function goalRow(snap: Snapshot): HTMLElement {
   const fill = h('i', 'race');
   fill.style.width = `${Math.min(1, snap.dayGoal.best / snap.dayGoal.target) * 100}%`;
-  return h('div', 'okr', h('span', '', `下班条件：有人今天做满 ${snap.dayGoal.target} KPI · 领先 ${snap.dayGoal.leader} ${snap.dayGoal.best}`), h('div', 'bar', fill));
+  return h('div', 'okr', h('span', '', `下班条件：有人今天做满 ${snap.dayGoal.target} KPI｜领先 ${snap.dayGoal.leader} ${snap.dayGoal.best}`), h('div', 'bar', fill));
 }
 
 function okrRow(snap: Snapshot): HTMLElement {
   const fill = h('i', snap.okr.done >= snap.okr.goal ? 'full' : '');
   fill.style.width = `${Math.min(1, snap.okr.done / Math.max(1, snap.okr.goal)) * 100}%`;
-  return h('div', 'okr', h('span', '', `部门 OKR ${snap.okr.done}/${snap.okr.goal} · 大家一起完成`), h('div', 'bar', fill));
+  return h('div', 'okr', h('span', '', `部门 OKR ${snap.okr.done}/${snap.okr.goal}｜大家一起完成`), h('div', 'bar', fill));
 }
 
 export function createHud(): Hud {
@@ -152,7 +152,7 @@ export function createHud(): Hud {
       el.energy.className = you.energy <= LOW_ENERGY ? 'low' : '';
       setChildren(el.warns, Array.from({ length: MAX_WARNINGS }, (_, i) => h('span', i < (me?.warnings ?? 0) ? 'on' : '')));
       const perks = [you.fakeScreens > 0 && `假屏幕 ×${you.fakeScreens}`, you.hasSlippers && '静音拖鞋', you.bananas > 0 && `香蕉皮 ×${you.bananas}`, you.hasIntel && '阿姨情报生效中', you.energy <= 0 && '精力耗尽：行动变慢'].filter(Boolean);
-      el.perks.textContent = tr(perks.join(' · '));
+      el.perks.textContent = tr(perks.join('｜'));
 
       const playing = snap.phase === 'day';
       el.tasks.hidden = !playing;
@@ -178,7 +178,7 @@ export function createHud(): Hud {
         el.banner.textContent = tr(snap.workIn > 0 ? `⏰ 距离 9:00 打卡还有 ${Math.ceil(snap.workIn)} 秒` : '😱 已经迟到了！快赶去打卡！');
       } else if (snap.event) {
         const extra = snap.event.type === 'serverDown' ? ` ${snap.event.repairs}/${REPAIRS_NEEDED}` : '';
-        el.banner.textContent = tr(`${EVENT_TITLES[snap.event.type]}${extra} · ${Math.ceil(snap.event.timeLeft)}s`);
+        el.banner.textContent = tr(`${EVENT_TITLES[snap.event.type]}${extra}｜${Math.ceil(snap.event.timeLeft)}s`);
       }
 
       el.exposure.hidden = you.exposure <= 0;
@@ -193,9 +193,9 @@ export function createHud(): Hud {
         (bar.firstElementChild as HTMLElement).style.width = `${busy.progress * 100}%`;
         setChildren(el.busy, [busy.label, bar, h('small', '', '按移动键取消')]);
       } else if (busy?.kind === 'slack') {
-        setChildren(el.busy, [`${SLACK_TEXT[busy.mode]} · 精力恢复中`, h('small', '', '按移动键立刻装作在工作')]);
+        setChildren(el.busy, [`${SLACK_TEXT[busy.mode]}｜精力恢复中`, h('small', '', '按移动键立刻装作在工作')]);
       } else if (departing) {
-        setChildren(el.busy, [`🚇 车门即将关闭 · ${Math.ceil(you.departIn)} 秒后发车`, h('small', '', '列车还停在站台，趁现在抢个座位')]);
+        setChildren(el.busy, [`🚇 车门即将关闭｜${Math.ceil(you.departIn)} 秒后发车`, h('small', '', '列车还停在站台，趁现在抢个座位')]);
       }
       document.body.dataset.slack = busy?.kind === 'slack' ? busy.mode : '';
 

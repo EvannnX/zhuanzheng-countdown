@@ -46,7 +46,7 @@ function sides(): THREE.Object3D[] {
 function slidingDoor(): THREE.Object3D[] {
   const x = V.x1 - 0.07;
   const mid = (DOOR.z0 + DOOR.z1) / 2;
-  const sign = turn(textPlane('出口 EXIT · 下车请打卡', 0.9, 0.1, { bg: '#166534', fg: '#ffffff' }), -Math.PI / 2);
+  const sign = turn(textPlane('出口 EXIT｜下车请打卡', 0.9, 0.1, { bg: '#166534', fg: '#ffffff' }), -Math.PI / 2);
   sign.position.set(x + 0.006, HEAD + 0.15, mid);
   return [
     box(0.02, SILL - 0.1, DOOR.z1 - DOOR.z0 - 0.14, '#cdd3da', x, (SILL - 0.1) / 2 + 0.04, mid),
@@ -80,7 +80,7 @@ function roof(): THREE.Object3D[] {
 /** Back wall with its window, the emergency hammer, a first-aid box and an extinguisher. */
 function rear(): THREE.Object3D[] {
   const z = V.z1 - 0.03;
-  const notice = turn(textPlane('紧急出口 · 敲碎玻璃前请先提 OA', 1.1, 0.1, { bg: '#b91c1c', fg: '#ffffff' }), Math.PI);
+  const notice = turn(textPlane('紧急出口｜敲碎玻璃前请先提 OA', 1.1, 0.1, { bg: '#b91c1c', fg: '#ffffff' }), Math.PI);
   notice.position.set(CX, HEAD + 0.15, z - 0.034);
   return [
     box(W, REAR_SILL, 0.06, SHELL, CX, REAR_SILL / 2, z),

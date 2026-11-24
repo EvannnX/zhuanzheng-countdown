@@ -21,7 +21,7 @@ const CLADDING_TOP = 2.6;
 
 /** Security desk: stone front, walnut top, the visitor log nobody reads. Front faces +z. */
 const frontDesk: Builder = (w, d) => {
-  const logo = textPlane('访客登记 · 请出示工牌', 2.4, 0.3, { bg: STONE, fg: '#fbbf24' });
+  const logo = textPlane('访客登记｜请出示工牌', 2.4, 0.3, { bg: STONE, fg: '#fbbf24' });
   logo.position.set(0, 0.62, d / 2 + 0.012);
   return [
     rbox(w, 1.05, d - 0.3, STONE, 0, 0.525, 0.15, 0.03),
@@ -92,8 +92,8 @@ function signage(): THREE.Object3D[] {
     m.position.set(L.x1 - FACE - 0.012, y, zAt);
     return m;
   };
-  const directory = '楼层指引\n40F 董事长办公室（勿扰）\n12F 鲸跃科技 · 研发中心\n11F 鲸跃科技 · 加班区\n2F 健身房（装修中，第 3 年）\nB1 食堂（已外包）';
-  const back = turn(textPlane('电梯厅 ELEVATORS · 高峰期请耐心等候约 40 分钟', 7, 0.3, { bg: NAVY, fg: '#ffffff' }), Math.PI);
+  const directory = '楼层指引\n40F 董事长办公室（勿扰）\n12F 鲸跃科技｜研发中心\n11F 鲸跃科技｜加班区\n2F 健身房（装修中，第 3 年）\nB1 食堂（已外包）';
+  const back = turn(textPlane('电梯厅 ELEVATORS｜高峰期请耐心等候约 40 分钟', 7, 0.3, { bg: NAVY, fg: '#ffffff' }), Math.PI);
   back.position.set((L.x0 + L.x1) / 2, 2.8, L.z1 - FACE - 0.05);
   // Hanging over the turnstiles: one side for people arriving, one for people leaving.
   const overhead = (text: string, ry: number, dz: number): THREE.Mesh => {
@@ -109,7 +109,7 @@ function signage(): THREE.Object3D[] {
     east('本月全勤榜\n（空）', 1.6, 1, 637.6, 1.7, { bg: '#f8fafc', fg: NAVY }),
     west('温馨提示：电梯故障属正常现象\n请走楼梯（楼梯间已锁）', 3, 0.8, 637.6, 1.7, { bg: '#f8fafc', fg: '#b91c1c' }),
     back,
-    overhead('请刷工牌 · 一人一卡 · 严禁尾随', Math.PI, -0.022),
+    overhead('请刷工牌｜一人一卡｜严禁尾随', Math.PI, -0.022),
     overhead('下班请走此门（理论上）', 0, 0.022),
     box(4.7, 0.34, 0.04, '#27272a', (L.x0 + L.x1) / 2, 2.7, LOBBY_GATE_Z),
     ...[-2.2, 2.2].map((o) => box(0.02, 0.14, 0.02, '#27272a', (L.x0 + L.x1) / 2 + o, 2.93, LOBBY_GATE_Z)),

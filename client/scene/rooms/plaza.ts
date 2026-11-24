@@ -47,7 +47,7 @@ const whaleStatue: Builder = (w) => {
     m.rotation.z = side * -0.45;
     return m;
   };
-  const plaque = turn(textPlane('鲸跃 · 永不搁浅', 1, 0.22, { bg: '#1f2937', fg: '#fbbf24' }), Math.PI);
+  const plaque = turn(textPlane('鲸跃｜永不搁浅', 1, 0.22, { bg: '#1f2937', fg: '#fbbf24' }), Math.PI);
   plaque.position.set(0, 0.3, -w / 2 - 0.115);
   return [
     cyl(w / 2, w / 2 + 0.1, 0.5, GRANITE, 0, 0.25, 0, 24),

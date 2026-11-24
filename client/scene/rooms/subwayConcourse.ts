@@ -90,7 +90,7 @@ function toTrainsSign(): THREE.Object3D[] {
 }
 
 function wallDressing(): THREE.Object3D[] {
-  const fares = textPlane('售票 · 充值 Fares', 2, 0.26, { bg: SIGN_BLACK, fg: '#ffffff' });
+  const fares = textPlane('售票｜充值 Fares', 2, 0.26, { bg: SIGN_BLACK, fg: '#ffffff' });
   return [
     hang(fares, 'n', NORTH_WALL_Z, 202.95, 2.1, 0.125),
     ...poster('周末停运\n平日延误', 0.8, 1.1, { bg: '#fde047', fg: '#111111', border: '#111111' }, 'n', NORTH_WALL_Z, 204.85, 1.4),

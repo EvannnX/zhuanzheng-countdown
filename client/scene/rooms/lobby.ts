@@ -41,7 +41,7 @@ const locker: Builder = (w, d) => {
     const tone = pick(['#f5c542', '#f5c542', '#fbbf24', '#f59e0b'], i * 5 + row);
     return group(-w / 2 + 0.05 + cw * (col + 0.5), 0.2 + row * 0.36, front, box(cw - 0.03, 0.33, 0.02, tone, 0, 0.165, 0), box(0.05, 0.02, 0.012, shiny(DARK), cw / 2 - 0.08, 0.165, 0.014));
   }).filter((o): o is THREE.Group => o !== null);
-  const sign = textPlane('外卖 · 快递 自取柜', w - 0.3, 0.2, { bg: '#111827', fg: '#fde047' });
+  const sign = textPlane('外卖｜快递 自取柜', w - 0.3, 0.2, { bg: '#111827', fg: '#fde047' });
   sign.position.set(0, 2.1, front + 0.012);
   const touch = screen(cw - 0.08, 0.5, 'lock');
   touch.position.set(-w / 2 + 0.05 + cw * 2.5, 1.2, front + 0.014);

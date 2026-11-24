@@ -2,16 +2,17 @@ import type { Dictionary } from './rule.ts';
 
 /** Menu, room page and HUD chrome (client/index.html, client/main.ts, client/ui/*). */
 export const UI: Dictionary = {
+  '｜外派': ' | Off-site',
   // menu
   '转正倒计时': 'Intern Countdown',
-  '鲸跃科技 2026 届实习生 · 名额有限 · 各凭本事': 'Whale Jump Tech intern class of 2026 · Few offers · Every intern for themselves',
+  '鲸跃科技 2026 届实习生｜名额有限｜各凭本事': 'Whale Jump Tech intern class of 2026 | Few offers | Every intern for themselves',
   '工牌姓名': 'Name on badge',
   '创建房间（联机）': 'Create room (multiplayer)',
   '4 位房间号': '4-digit room code',
   '加入房间': 'Join room',
   '单人模式': 'Solo mode',
-  'WASD 移动 · 鼠标转向 · 空格跳跃 · E / F 互动 · C 推人 · V 丢香蕉皮 · Q 摸鱼 · R 举报 · G 吃零食 · X 丢弃 · Tab 排名 · M 静音 · P 画质':
-    'WASD move · Mouse look · Space jump · E / F interact · C shove · V banana peel · Q slack off · R report · G eat snack · X drop · Tab ranking · M mute · P quality',
+  'WASD 移动｜鼠标转向｜空格跳跃｜E / F 互动｜C 推人｜V 丢香蕉皮｜Q 摸鱼｜R 举报｜G 吃零食｜X 丢弃｜Tab 排名｜M 静音｜P 画质':
+    'WASD move | Mouse look | Space jump | E / F interact | C shove | V banana peel | Q slack off | R report | G eat snack | X drop | Tab ranking | M mute | P quality',
   '房间号是 4 位数字': 'A room code is 4 digits',
   '连接失败': 'Connection failed',
   '和服务器的连接断开了，请刷新页面重新进入': 'Lost the connection to the server. Refresh the page to come back',

@@ -40,7 +40,7 @@ const IRON = '#1c1c1e';
 const PAINT_Y = 0.006;
 const HEIGHTS = [18, 30, 22, 42, 26, 34];
 const SHOPS = [
-  { text: 'DELI 熟食', bg: '#166534' }, { text: '咖啡 COFFEE', bg: '#7c2d12' }, { text: '打印 · 复印', bg: '#1d4ed8' }, { text: '$1 PIZZA', bg: '#b91c1c' },
+  { text: 'DELI 熟食', bg: '#166534' }, { text: '咖啡 COFFEE', bg: '#7c2d12' }, { text: '打印｜复印', bg: '#1d4ed8' }, { text: '$1 PIZZA', bg: '#b91c1c' },
   { text: '洗衣 LAUNDRY', bg: '#6d28d9' }, { text: '24H 便利店', bg: '#0f766e' }, { text: '房产中介', bg: '#a16207' }, { text: '健身 GYM', bg: '#111827' },
 ];
 const ONCOMING = { x: -3.75, speed: 11 } as const;

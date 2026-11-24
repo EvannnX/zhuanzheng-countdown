@@ -48,7 +48,7 @@ export const AREAS: readonly Area[] = [
   { id: 'home', name: '合租屋', x0: 0, z0: 600, x1: 16, z1: 612 },
   { id: 'street', name: '上班路上', x0: 100, z0: 600, x1: 132, z1: 640 },
   { id: 'subway', name: '地铁站', ...SUBWAY_SPAN, z0: 600, z1: 610 },
-  { id: 'warehouse', name: '外派 · 物流仓库', x0: 300, z0: 600, x1: 340, z1: 624 },
+  { id: 'warehouse', name: '外派｜物流仓库', x0: 300, z0: 600, x1: 340, z1: 624 },
   { id: 'train', name: '地铁车厢', x0: 400, z0: 600, x1: 418, z1: 602.8 },
   // The avenue, the forecourt and the tower's ground-floor lobby behind the glass.
   { id: 'plaza', name: '公司楼下', x0: 500, z0: 600, x1: 530, z1: 641 },

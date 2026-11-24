@@ -71,7 +71,7 @@ function corridorDecor(): THREE.Object3D[] {
   const hangingExit = group(20, 0, 15.5, cyl(0.006, 0.006, 0.3, STEEL, -0.15, 2.84, 0, 4), cyl(0.006, 0.006, 0.3, STEEL, 0.15, 2.84, 0, 4), turn(group(0, 2.6, 0, exitSign()), Math.PI / 2), turn(group(0, 2.6, 0, exitSign()), -Math.PI / 2));
   return [
     ...poster('把公司当成家', 2.4, 0.65, { bg: '#fff7e6', fg: '#c2410c', border: BRAND }, 'n', 14, 10.6, 1.8),
-    ...poster('拥抱变化 · 享受福报', 3, 0.65, { bg: '#fff7e6', fg: '#c2410c', border: BRAND }, 'n', 14, 28.6, 1.8),
+    ...poster('拥抱变化｜享受福报', 3, 0.65, { bg: '#fff7e6', fg: '#c2410c', border: BRAND }, 'n', 14, 28.6, 1.8),
     ...poster('KPI 是检验真理的唯一标准', 3.4, 0.65, { bg: '#fff7e6', fg: '#c2410c', border: BRAND }, 's', 17, 9.3, 1.8),
     hang(noticeBoard(2.4, 1, 14), 'n', 14, 21.9, 1.75, 0.1),
     hang(textPlane('员工风采', 1, 0.22, { bg: '#1f2937', fg: '#ffffff' }), 's', 17, 33.6, 2.25),

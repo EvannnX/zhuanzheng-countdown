@@ -1,7 +1,9 @@
 import { rule } from './rule.ts';
 import type { Rule } from './rule.ts';
 
-const PART_SEPARATOR = ' · ';
+/** Parts of a Chinese label are joined by a full-width bar; the English uses a plain one. */
+const SOURCE_SEPARATOR = '｜';
+const PART_SEPARATOR = ' | ';
 const LIST_SEPARATOR = '、';
 
 /** HUD, room page and minigame lines the client builds itself (client/ui/*, client/main.ts, client/quality.ts). */
@@ -33,7 +35,7 @@ const STORY_RULES: readonly Rule[] = [
 
 /** Shapes shared by many lines; tried last, after every specific rule. */
 const GENERIC_RULES: readonly Rule[] = [
-  rule(/^(.+) · (.+)$/, (m, tr) => m[0].split(PART_SEPARATOR).map(tr).join(PART_SEPARATOR)),
+  rule(/^(.+)｜(.+)$/, (m, tr) => m[0].split(SOURCE_SEPARATOR).map(tr).join(PART_SEPARATOR)),
   rule(/^(.+)…$/, (m, tr) => `${tr(m[1])}…`),
   rule(/^(.+) (\d+\/\d+)$/, (m, tr) => `${tr(m[1])} ${m[2]}`),
   rule(/^(.+) ×(\d+)$/, (m, tr) => `${tr(m[1])} ×${m[2]}`),
