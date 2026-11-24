@@ -14,7 +14,7 @@ export const DAY_KPI_TARGET = 60;
 /** Random events are spread over this much of the working day. */
 export const EVENT_WINDOW_SECONDS = 220;
 /** The morning rush: wake up at 8:00, work starts at 9:00. */
-export const COMMUTE_SECONDS = 165;
+export const COMMUTE_SECONDS = 175;
 export const SUMMARY_SECONDS = 12;
 /** Length of the opening film every player watches together before day one. */
 export const INTRO_SECONDS = 84;

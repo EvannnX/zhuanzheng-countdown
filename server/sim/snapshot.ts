@@ -72,6 +72,8 @@ const playerView = (s: GameState, p: Player): PlayerView => ({
   fired: p.fired,
   carrying: p.carrying?.kind ?? null,
   status: statusOf(p),
+  badged: p.badged,
+  badgeDeniedAt: p.badgeDeniedAt,
 });
 
 function busyView(s: GameState, p: Player): BusyView | null {
@@ -120,6 +122,7 @@ const youView = (s: GameState, p: Player): YouView => ({
   chased: s.npcs.some((n) => n.chase?.targetId === p.id),
   seated: p.seat !== null,
   rolling: isRolling(s, p),
+  departIn: p.stage === 'train' || p.stage === 'lift' ? Math.max(0, p.rideStartsAt - s.time) : 0,
   clockedIn: p.clockedIn,
   spawn: { seq: p.spawnSeq, x: p.x, z: p.z, yaw: p.yaw },
 });

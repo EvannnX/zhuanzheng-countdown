@@ -203,8 +203,8 @@ function ownBuilding(): THREE.Object3D[] {
     body(12, 16, 46, 16),
     box(40.6, 0.3, 28.6, '#cfc9bb', 20, -0.18, 14),
     box(12.4, 0.3, 16.4, '#cfc9bb', 46, -0.18, 16),
-    // Lift core on the south face, behind the lobby's elevator doors.
-    box(5.4, -GROUND_Y + 9, 2.6, '#bdb7a8', 34.5, (GROUND_Y + 9) / 2, 29.4),
+    // Lift core on the south face, below the office floor; at floor level it is hollow (rooms/lobby.ts) so the cars fit behind the doors.
+    box(5.4, -GROUND_Y - 0.2, 2.6, '#bdb7a8', 34.5, (GROUND_Y - 0.2) / 2, 29.4),
     box(40.6, 0.4, 28.6, '#c9c4b7', 20, roofY, 14),
     box(40.6, 0.7, 0.3, '#b8b2a4', 20, roofY + 0.55, -0.15),
     box(40.6, 0.7, 0.3, '#b8b2a4', 20, roofY + 0.55, 28.15),

@@ -1,7 +1,8 @@
 import { MAX_WARNINGS, REPAIRS_NEEDED, promoteQuota } from '../../shared/constants.ts';
 import type { EventKind, RankRow, Snapshot, TaskView, Tone, Stage } from '../../shared/protocol.ts';
 import { SHOP } from '../../shared/tasks.ts';
-import { byId, h, setChildren } from './dom.ts';
+import { tr } from '../i18n.ts';
+import { byId, h, raw, setChildren } from './dom.ts';
 
 const TOAST_MS = 4500;
 const MAX_TOASTS = 5;
@@ -61,7 +62,7 @@ function rankRows(rows: readonly RankRow[], meId: string, final: boolean): HTMLE
     'rows',
     ...rows.map((r, i) => {
       const tag = r.fired ? h('span', 'tag fired', '劝退') : final ? h('span', `tag${r.promoted ? '' : ' no'}`, r.promoted ? '转正' : '实习结束') : h('span', '', '⚠'.repeat(r.warnings));
-      return h('div', `row${r.id === meId ? ' me' : ''}${r.fired ? ' out' : ''}`, h('span', '', String(i + 1)), h('span', '', r.name), h('span', '', `KPI ${r.kpi}`), tag);
+      return h('div', `row${r.id === meId ? ' me' : ''}${r.fired ? ' out' : ''}`, h('span', '', String(i + 1)), h('span', '', raw(r.name)), h('span', '', `KPI ${r.kpi}`), tag);
     }),
   );
 }
@@ -94,7 +95,7 @@ function liveRank(snap: Snapshot): HTMLElement[] {
   const quota = promoteQuota(rows.length);
   const line = h('div', 'cut', `转正线 · 只留前 ${quota} 名`);
   const cells = rows.map((r, i) =>
-    h('div', `row${r.id === snap.you.id ? ' me' : ''}${r.fired ? ' out' : ''}`, h('span', '', r.fired ? '✖' : i === 0 && r.kpi > 0 ? '👑' : String(i + 1)), h('span', 'who', r.name), h('em', '', r.fired ? '劝退' : `+${r.today}`), h('b', '', String(r.kpi))),
+    h('div', `row${r.id === snap.you.id ? ' me' : ''}${r.fired ? ' out' : ''}`, h('span', '', r.fired ? '✖' : i === 0 && r.kpi > 0 ? '👑' : String(i + 1)), h('span', 'who', raw(r.name)), h('em', '', r.fired ? '劝退' : `+${r.today}`), h('b', '', String(r.kpi))),
   );
   return [h('h3', '', 'KPI 实时排行', h('small', '', '今日 / 总计')), ...cells.slice(0, quota), line, ...cells.slice(quota)];
 }
@@ -145,13 +146,13 @@ export function createHud(): Hud {
     update(snap, flags) {
       const me = snap.players.find((p) => p.id === snap.you.id);
       const you = snap.you;
-      el.clock.textContent = clockText(snap);
+      el.clock.textContent = tr(clockText(snap));
       el.kpi.textContent = String(me?.kpi ?? 0);
       el.energy.style.width = `${you.energy}%`;
       el.energy.className = you.energy <= LOW_ENERGY ? 'low' : '';
       setChildren(el.warns, Array.from({ length: MAX_WARNINGS }, (_, i) => h('span', i < (me?.warnings ?? 0) ? 'on' : '')));
       const perks = [you.fakeScreens > 0 && `假屏幕 ×${you.fakeScreens}`, you.hasSlippers && '静音拖鞋', you.bananas > 0 && `香蕉皮 ×${you.bananas}`, you.hasIntel && '阿姨情报生效中', you.energy <= 0 && '精力耗尽：行动变慢'].filter(Boolean);
-      el.perks.textContent = perks.join(' · ');
+      el.perks.textContent = tr(perks.join(' · '));
 
       const playing = snap.phase === 'day';
       el.tasks.hidden = !playing;
@@ -172,25 +173,29 @@ export function createHud(): Hud {
       el.banner.className = you.chased ? 'chase' : commuting && snap.workIn <= 0 ? 'late' : '';
       document.body.dataset.chased = you.chased ? '1' : '';
       if (you.chased) {
-        el.banner.textContent = '🏃 被盯上了！甩开他，别被追到！';
+        el.banner.textContent = tr('🏃 被盯上了！甩开他，别被追到！');
       } else if (commuting) {
-        el.banner.textContent = snap.workIn > 0 ? `⏰ 距离 9:00 打卡还有 ${Math.ceil(snap.workIn)} 秒` : '😱 已经迟到了！快赶去打卡！';
+        el.banner.textContent = tr(snap.workIn > 0 ? `⏰ 距离 9:00 打卡还有 ${Math.ceil(snap.workIn)} 秒` : '😱 已经迟到了！快赶去打卡！');
       } else if (snap.event) {
         const extra = snap.event.type === 'serverDown' ? ` ${snap.event.repairs}/${REPAIRS_NEEDED}` : '';
-        el.banner.textContent = `${EVENT_TITLES[snap.event.type]}${extra} · ${Math.ceil(snap.event.timeLeft)}s`;
+        el.banner.textContent = tr(`${EVENT_TITLES[snap.event.type]}${extra} · ${Math.ceil(snap.event.timeLeft)}s`);
       }
 
       el.exposure.hidden = you.exposure <= 0;
       exposureFill.style.width = `${you.exposure * 100}%`;
 
       const busy = you.busy;
-      el.busy.hidden = !busy || busy.kind === 'minigame';
+      // Aboard a train that has not left yet: say so, or the wait looks like a frozen game.
+      const departing = !busy && you.stage === 'train' && !you.rolling;
+      el.busy.hidden = !departing && (!busy || busy.kind === 'minigame');
       if (busy?.kind === 'hold') {
         const bar = h('div', 'bar', h('i', '', ''));
         (bar.firstElementChild as HTMLElement).style.width = `${busy.progress * 100}%`;
         setChildren(el.busy, [busy.label, bar, h('small', '', '按移动键取消')]);
       } else if (busy?.kind === 'slack') {
         setChildren(el.busy, [`${SLACK_TEXT[busy.mode]} · 精力恢复中`, h('small', '', '按移动键立刻装作在工作')]);
+      } else if (departing) {
+        setChildren(el.busy, [`🚇 车门即将关闭 · ${Math.ceil(you.departIn)} 秒后发车`, h('small', '', '列车还停在站台，趁现在抢个座位')]);
       }
       document.body.dataset.slack = busy?.kind === 'slack' ? busy.mode : '';
 

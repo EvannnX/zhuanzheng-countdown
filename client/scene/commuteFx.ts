@@ -1,24 +1,30 @@
 import * as THREE from 'three';
 import { LIFT_BOSS_EVERY, LIFT_RIDE_SECONDS } from '../../shared/constants.ts';
 import { AVENUE, CROSSWALK, LIFT, liftAt, liftCarAt, signalAt } from '../../shared/hazards.ts';
-import { LIFT_CARS, LIFT_DOOR_XS, TOWER_DOOR, TOWER_FACADE_Z, TOWER_LOBBY, areaById } from '../../shared/world.ts';
+import { LOBBY_BANK, OFFICE_BANK } from '../../shared/liftDoors.ts';
+import { LIFT_CARS, LIFT_DOOR_XS, TOWER_DOOR, TOWER_FACADE_Z, TOWER_LOBBY } from '../../shared/world.ts';
 import type { AreaId } from '../../shared/world.ts';
 import { NPC_LOOKS, STAFF_LOOKS, makeCharacter } from './characters.ts';
 import { box, cyl, glass, glow, group, shiny, textPlane, turn } from './kit.ts';
+import { gateFx } from './gateFx.ts';
+import type { GateWalker } from '../../shared/gates.ts';
+import { RIDER_LOOK, liftBankFx, slidingDoor } from './liftCar.ts';
+import { carLandings } from './liftLandings.ts';
 import { CAR_DOOR } from './rooms/elevator.ts';
-import { LIFT_DOOR } from './rooms/towerLobby.ts';
+import { makeVanRoad } from './vanRoad.ts';
 
 const DOOR_SPIN = 0.7;
-const SLIDE_RATE = 0.2;
 const YELLOW_SECONDS = 2;
-const VAN_SPEED = 16;
-const VAN_LOOP = 54;
+/** Below this the lift doors still hide what is behind them. */
+const DOOR_AJAR = 0.01;
+/** `?liftT=seconds` freezes the lift timetable at that moment (art preview with `?view=`). */
+const LIFT_PREVIEW = ((raw: string | null): number | null => (raw !== null && Number.isFinite(Number(raw)) ? Number(raw) : null))(new URLSearchParams(location.search).get('liftT'));
 const DIGITS = { bg: '#050505', fg: '#fb923c' };
 
 export interface CommuteFx {
   readonly root: THREE.Group;
   /** `t` is the shared room clock; `rolling` says whether the vehicle you sit in is on the move. */
-  update(t: number, place: AreaId, rolling: boolean): void;
+  update(t: number, place: AreaId, rolling: boolean, walkers?: readonly GateWalker[]): void;
 }
 
 /** A floor indicator: one plane whose face is swapped between pre-drawn numbers. */
@@ -26,19 +32,6 @@ function indicator(w: number, h: number): { mesh: THREE.Mesh; show(floor: number
   const faces = Array.from({ length: LIFT.floors }, (_, i) => textPlane(`${i + 1}`, w, h, DIGITS).material);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), faces[0]);
   return { mesh, show: (floor) => void (mesh.material = faces[Math.max(1, Math.min(LIFT.floors, floor)) - 1]) };
-}
-
-/** Two leaves that part from a centre line along x. `open` is 0..1. */
-function slidingDoor(x: number, z: number, width: number, height: number): { leaves: THREE.Mesh[]; set(open: number): void } {
-  const leaves = [-1, 1].map((side) => box(width / 2, height, 0.03, shiny('#aeb4ba'), x + (side * width) / 4, height / 2, z));
-  let at = 0;
-  return {
-    leaves,
-    set(open) {
-      at += (open - at) * SLIDE_RATE;
-      leaves.forEach((leaf, i) => (leaf.position.x = x + (i === 0 ? -1 : 1) * (width / 4 + at * (width / 2 - 0.04))));
-    },
-  };
 }
 
 /** Avenue lights and the revolving door. */
@@ -72,10 +65,39 @@ function plazaFx(): { root: THREE.Group; update(t: number): void } {
   };
 }
 
+const bossAboard = (cycle: number): boolean => cycle % LIFT_BOSS_EVERY === LIFT_BOSS_EVERY - 1;
+const BRASS = '#b8902f';
+const RIDE_SAMPLES = 200;
+
+/** Floors a car stops at on the way, read off the timetable itself. */
+function stopFloors(down: boolean): number[] {
+  const start = LIFT.open - (down ? LIFT.period / 2 : 0);
+  const ride = Array.from({ length: RIDE_SAMPLES }, (_, i) => liftCarAt(start + (i / RIDE_SAMPLES) * LIFT_RIDE_SECONDS, LIFT_RIDE_SECONDS, down));
+  return [...new Set(ride.filter((state) => state.crowd).map((state) => state.floor))];
+}
+
+/** Chevron inlays on the 12th floor's brass doors. */
+function chevrons(leaf: THREE.Mesh): void {
+  const marks = [0.5, 0.95, 1.4, 1.85].flatMap((y) => [-1, 1].map((s) => turn(box(0.3, 0.02, 0.006, shiny('#7a5f1e'), s * 0.12, y - OFFICE_BANK.height / 2, -0.018), 0, 0, s * 0.5)));
+  leaf.add(...marks);
+}
+
+/** The 12th-floor lifts: brass doors that open, one car at a time, for the ride back down. */
+function officeFx(): { root: THREE.Group; update(t: number): void } {
+  const bank = liftBankFx(OFFICE_BANK, '12', shiny(BRASS), chevrons);
+  return {
+    root: bank.root,
+    update(t) {
+      const lift = liftAt(t, true);
+      bank.update(lift.doorsOpen ? lift.cycle % OFFICE_BANK.xs.length : -1, false);
+    },
+  };
+}
+
 /** The ground-floor lift bank: doors that open in turn and indicators that crawl down floor by floor. */
 function bankFx(): { root: THREE.Group; update(t: number): void } {
   const z = TOWER_LOBBY.z1 - 0.11;
-  const doors = LIFT_DOOR_XS.map((x) => slidingDoor(x, z - 0.1, LIFT_DOOR.width, LIFT_DOOR.height));
+  const bank = liftBankFx(LOBBY_BANK, '1');
   const signs = LIFT_DOOR_XS.map((x) => {
     const sign = indicator(0.6, 0.24);
     sign.mesh.rotation.y = Math.PI;
@@ -83,10 +105,10 @@ function bankFx(): { root: THREE.Group; update(t: number): void } {
     return sign;
   });
   return {
-    root: group(0, 0, 0, ...doors.flatMap((d) => d.leaves), ...signs.map((s) => s.mesh)),
+    root: group(0, 0, 0, bank.root, ...signs.map((s) => s.mesh)),
     update(t) {
       const lift = liftAt(t);
-      doors.forEach((door, i) => door.set(lift.doorsOpen && lift.door === i ? 1 : 0));
+      bank.update(lift.doorsOpen ? lift.door : -1, bossAboard(lift.cycle));
       signs.forEach((sign, i) => {
         // Cars that are not next in line are further up the building.
         const turnsAway = (i - lift.door + LIFT.doors) % LIFT.doors;
@@ -105,44 +127,28 @@ function carsFx(): { root: THREE.Group; update(t: number): void } {
     const sign = indicator(0.56, 0.22);
     sign.mesh.position.set(cx, CAR_DOOR.height + 0.25, c.z0 + 0.102);
     const crowd = group(0, 0, 0, ...[-0.78, -0.26, 0.26, 0.78].map((o, k) => makeCharacter(STAFF_LOOKS[(k + i * 2) % STAFF_LOOKS.length], '', cx + o, c.z0 - 0.5 - (k % 2) * 0.35, 0).root));
-    return { door, sign, crowd, down: i === 1 };
+    const down = i === 1;
+    const landings = carLandings(cx, c.z0, LIFT.floors, stopFloors(down));
+    const regular = makeCharacter(RIDER_LOOK, '', c.x0 + 0.55, c.z1 - 0.45, Math.PI).root;
+    return { door, sign, crowd, down, landings, regular, landing: 1 };
   });
   const up = LIFT_CARS[0];
   const vips = group(0, 0, 0, makeCharacter(NPC_LOOKS.boss, '', up.x0 + 0.55, up.z1 - 0.45, Math.PI).root, makeCharacter(STAFF_LOOKS[2], '', up.x1 - 0.55, up.z1 - 0.45, Math.PI).root);
   return {
-    root: group(0, 0, 0, vips, ...cars.flatMap((c) => [...c.door.leaves, c.sign.mesh, c.crowd])),
+    root: group(0, 0, 0, vips, ...cars.flatMap((c) => [...c.door.leaves, c.sign.mesh, c.crowd, c.landings.root, c.regular])),
     update(t) {
+      // The car serving cycle c is in use from the moment its doors open until the next car's do.
+      vips.visible = bossAboard(Math.floor((t - LIFT.arrive) / LIFT.period));
       for (const car of cars) {
         const state = liftCarAt(t, LIFT_RIDE_SECONDS, car.down);
-        car.door.set(state.doorsOpen ? 1 : 0);
+        const ajar = car.door.set(state.doorsOpen ? 1 : 0) > DOOR_AJAR;
         car.sign.show(state.floor);
         car.crowd.visible = state.crowd;
+        // Whatever floor the car has stopped at stays outside until the doors have shut on it.
+        if (state.doorsOpen) car.landing = state.floor;
+        car.landings.show(car.landing, ajar);
+        car.regular.visible = car.down || !vips.visible;
       }
-      // The car serving cycle c is in use from the moment its doors open until the next car's do.
-      const cycle = Math.floor((t - LIFT.arrive) / LIFT.period);
-      vips.visible = cycle % LIFT_BOSS_EVERY === LIFT_BOSS_EVERY - 1;
-    },
-  };
-}
-
-/** Lane paint and city blocks sliding past the shuttle's windows. */
-function vanFx(): { root: THREE.Group; update(t: number, rolling: boolean): void } {
-  const v = areaById('van');
-  const cx = (v.x0 + v.x1) / 2;
-  const dashes = Array.from({ length: 12 }, (_, i) => box(0.14, 0.004, 2.2, '#e5e7eb', cx + (i % 2 === 0 ? -1.9 : 1.9), 0.004, 0));
-  const tones = ['#8f5b45', '#b8ad98', '#6b7280', '#9a6a4f'];
-  const blocks = Array.from({ length: 10 }, (_, i) => box(7, 9 + (i % 4) * 5, 8, tones[i % tones.length], cx + (i % 2 === 0 ? -9.5 : 9.5), (9 + (i % 4) * 5) / 2, 0));
-  let travelled = 0;
-  let last = 0;
-  return {
-    root: group(0, 0, 0, ...dashes, ...blocks),
-    update(t, rolling) {
-      const dt = Math.min(0.1, Math.max(0, t - last));
-      last = t;
-      if (rolling) travelled += dt * VAN_SPEED;
-      const place = (i: number, count: number): number => v.z0 - VAN_LOOP + 12 + ((travelled + (Math.floor(i / 2) * VAN_LOOP * 2) / count) % VAN_LOOP);
-      dashes.forEach((dash, i) => (dash.position.z = place(i, dashes.length)));
-      blocks.forEach((block, i) => (block.position.z = place(i, blocks.length)));
     },
   };
 }
@@ -152,19 +158,25 @@ export function makeCommuteFx(): CommuteFx {
   const plaza = plazaFx();
   const bank = bankFx();
   const cars = carsFx();
-  const shuttle = vanFx();
-  const plazaRoot = group(0, 0, 0, plaza.root, bank.root);
+  const shuttle = makeVanRoad();
+  const office = officeFx();
+  const gates = gateFx();
+  const plazaRoot = group(0, 0, 0, plaza.root, bank.root, gates.root);
   return {
-    root: group(0, 0, 0, plazaRoot, cars.root, shuttle.root),
-    update(t, place, rolling) {
+    root: group(0, 0, 0, plazaRoot, cars.root, shuttle.root, office.root),
+    update(t, place, rolling, walkers = []) {
       plazaRoot.visible = place === 'plaza';
       cars.root.visible = place === 'lift';
       shuttle.root.visible = place === 'van';
+      office.root.visible = place === 'office';
+      const liftClock = LIFT_PREVIEW ?? t;
+      if (office.root.visible) office.update(liftClock);
       if (plazaRoot.visible) {
         plaza.update(t);
-        bank.update(t);
+        bank.update(liftClock);
+        gates.update(t, walkers);
       }
-      if (cars.root.visible) cars.update(t);
+      if (cars.root.visible) cars.update(liftClock);
       if (shuttle.root.visible) shuttle.update(t, rolling);
     },
   };

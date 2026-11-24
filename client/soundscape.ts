@@ -8,6 +8,7 @@ import {
   LIFT_AREA,
   LOOP_FILES,
   LOOP_IDS,
+  MOTION_LOOPS,
   NIGHT_SCENE,
   SCENES,
   SHOT_FILES,
@@ -52,7 +53,7 @@ function fadeMusic(audio: HTMLAudioElement, target: number, dt: number): void {
 
 /** Volume of one ambience loop: the place's own bed plus any vehicle on screen that makes this sound. */
 function loopVolume(id: LoopId, scene: Scene, area: AreaId, listener: Listener | undefined): number {
-  const bed = scene.beds[id] ?? 0;
+  const bed = (scene.beds[id] ?? 0) * (MOTION_LOOPS.includes(id) ? (listener?.motion ?? 1) : 1);
   if (!listener) return bed;
   return VEHICLE_SOUNDS.filter((v) => v.loop === id && v.area === area).reduce((sum, v) => {
     const near = vehicleProximity(area, v.kinds, listener, listener.time, v.halfDistance);

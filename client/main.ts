@@ -4,8 +4,11 @@ import { resolveCircle } from '../shared/geometry.ts';
 import type { PromptKey, ServerMsg, Snapshot } from '../shared/protocol.ts';
 import { SHOP } from '../shared/tasks.ts';
 import { COLLIDERS, areaAt, nearestArea } from '../shared/world.ts';
+import { pickActionSpot } from './actionSpot.ts';
+import type { ActionSpot } from './actionSpot.ts';
 import { chime } from './audio.ts';
 import { createCutscene } from './cutscene.ts';
+import { tr } from './i18n.ts';
 import { createInput } from './input.ts';
 import { createQuality } from './quality.ts';
 import { createSoundscape } from './soundscape.ts';
@@ -22,9 +25,13 @@ import { group, mergeStatic } from './scene/kit.ts';
 import { buildProps } from './scene/props.ts';
 import { buildShell } from './scene/shell.ts';
 import { makeCommuteFx } from './scene/commuteFx.ts';
+import { gateBars, gateWalkers } from './scene/gateFx.ts';
+import { makeTrainRide } from './scene/trainRide.ts';
+import type { RideState } from './scene/trainRide.ts';
 import { makeTraffic } from './scene/traffic.ts';
 import { byId } from './ui/dom.ts';
 import { createHud } from './ui/hud.ts';
+import { initLanguageSwitch } from './ui/localize.ts';
 import { createMinigames } from './ui/minigames.ts';
 import { createMinimap } from './ui/minimap.ts';
 import { createTransition } from './ui/transition.ts';
@@ -59,6 +66,7 @@ const lighting = createLighting();
 const sky = buildSky();
 const traffic = makeTraffic();
 const commuteFx = makeCommuteFx();
+const trainRide = makeTrainRide();
 const props = buildProps();
 const entities = makeEntities();
 const cast = makeCast();
@@ -136,12 +144,16 @@ function setNight(on: boolean): void {
   (scene.background as THREE.Color).set(look.fog);
 }
 
+scene.add(trainRide.root);
 const RIDE_SWAY = 0.012;
 const RIDE_RATTLE = 0.01;
 const CUTSCENE_EXPOSURE = 1.2;
 const WATCHED_ACTS: readonly string[] = ['wash', 'dress', 'breakfast', 'pancake', 'eat'];
-const ACTION_CAM = { back: 1.1, side: -1.5, height: 1.75, lookHeight: 1.2, radius: 0.25, blendRate: 5 };
+const ACTION_CAM = { lookHeight: 1.2, blendRate: 5 };
 let actionBlend = 0;
+/** Chosen once per routine and then held, so the view never flips half-way through. */
+let actionSpot: ActionSpot | null = null;
+let wasWatching = false;
 
 const thirdPerson = (): boolean => cutscene.isPlaying() || actionBlend > 0.5;
 
@@ -153,14 +165,14 @@ function isWatching(snap: Snapshot | null): boolean {
 /** Swing the camera out to a three-quarter view of the player while a routine plays. */
 function actionCamera(dt: number, watching: boolean): void {
   actionBlend += ((watching ? 1 : 0) - actionBlend) * Math.min(1, dt * ACTION_CAM.blendRate);
+  if (watching && !wasWatching) actionSpot = null;
+  wasWatching = watching;
   if (actionBlend < 0.01) return;
-  const sin = Math.sin(input.look.yaw);
-  const cos = Math.cos(input.look.yaw);
-  const wanted = { x: session.pos.x + sin * ACTION_CAM.back + cos * ACTION_CAM.side, z: session.pos.z + cos * ACTION_CAM.back - sin * ACTION_CAM.side };
-  const spot = resolveCircle(wanted, ACTION_CAM.radius, COLLIDERS);
+  actionSpot ??= pickActionSpot(session.pos, input.look.yaw);
+  const spot = actionSpot;
   const first = camera.position.clone();
   const firstTurn = camera.quaternion.clone();
-  camera.position.set(spot.x, ACTION_CAM.height, spot.z);
+  camera.position.set(spot.x, spot.height, spot.z);
   camera.lookAt(session.pos.x, ACTION_CAM.lookHeight, session.pos.z);
   camera.position.lerpVectors(first, camera.position, actionBlend);
   camera.quaternion.slerpQuaternions(firstTurn, camera.quaternion.clone(), actionBlend);
@@ -281,8 +293,11 @@ const nameInput = byId<HTMLInputElement>('name');
 const codeInput = byId<HTMLInputElement>('code');
 const buttons = [byId<HTMLButtonElement>('create'), byId<HTMLButtonElement>('join'), byId<HTMLButtonElement>('solo')];
 
+/** The name the server would give an intern who left the badge blank, in the language in use. */
+const DEFAULT_NAME = '实习生';
+
 function showMenuError(text: string): void {
-  byId('menu-error').textContent = text;
+  byId('menu-error').textContent = tr(text);
   for (const b of buttons) b.disabled = false;
   menu.hidden = false;
 }
@@ -298,7 +313,7 @@ async function enter(mode: 'create' | 'join' | 'solo'): Promise<void> {
       session.snap = null;
       showMenuError(reason);
     }, (status) => hud.toast(status, 'alert'));
-    const name = nameInput.value;
+    const name = nameInput.value.trim() || tr(DEFAULT_NAME);
     session.solo = mode === 'solo';
     session.net.send(mode === 'join' ? { t: 'join', name, code } : { t: 'create', name });
   } catch (err) {
@@ -312,20 +327,33 @@ menu.addEventListener('submit', (event) => {
 });
 byId('join').addEventListener('click', () => void enter('join'));
 byId('solo').addEventListener('click', () => void enter('solo'));
+initLanguageSwitch(() => {
+  byId('menu-error').textContent = '';
+  entities.relabel();
+});
 const invited = new URLSearchParams(location.search).get('room');
 if (invited && /^\d{4}$/.test(invited)) codeInput.value = invited;
 
-/** `?view=x,z,yawDegrees,pitchDegrees` parks the camera for art review without joining a room. */
-function parseView(): { x: number; z: number; yaw: number; pitch: number } | null {
+/** `?view=x,z,yawDegrees,pitchDegrees[,eyeHeight]` parks the camera for art review without joining a room. */
+function parseView(): { x: number; z: number; yaw: number; pitch: number; eye: number } | null {
   const raw = new URLSearchParams(location.search).get('view');
-  const [x, z, yaw = 0, pitch = 0] = (raw ?? '').split(',').map(Number);
+  const [x, z, yaw = 0, pitch = 0, eye = EYE_HEIGHT] = (raw ?? '').split(',').map(Number);
   if (!raw || !Number.isFinite(x) || !Number.isFinite(z)) return null;
-  return { x, z, yaw: THREE.MathUtils.degToRad(yaw), pitch: THREE.MathUtils.degToRad(pitch) };
+  return { x, z, yaw: THREE.MathUtils.degToRad(yaw), pitch: THREE.MathUtils.degToRad(pitch), eye: Number.isFinite(eye) ? eye : EYE_HEIGHT };
 }
 const parkedView = parseView();
 if (parkedView) menu.hidden = true;
 /** `?view=...&act=wash|dress|eat` previews a routine from the action camera. */
 const actDemo = new URLSearchParams(location.search).get('act');
+/** `?view=...&ride=seconds` previews the metro car waiting at the platform, then pulling away. */
+const rideDemo = Number(new URLSearchParams(location.search).get('ride') ?? NaN);
+
+/** Whether the train you stand in has left, from the server or from the `ride` preview. */
+function rideState(snap: Snapshot | null, time: number): RideState {
+  if (snap) return { rolling: snap.you.rolling, departIn: snap.you.departIn };
+  const departIn = Number.isFinite(rideDemo) ? Math.max(0, rideDemo - time) : 0;
+  return { rolling: departIn <= 0, departIn };
+}
 if (actDemo === 'wash' || actDemo === 'dress' || actDemo === 'eat') entities.poseSelf(actDemo, actDemo !== 'eat');
 const cineDemo = new URLSearchParams(location.search).get('cine');
 if (cineDemo) {
@@ -360,7 +388,8 @@ function moveSelf(snap: Snapshot, dt: number): void {
     x: session.pos.x + (-sin * forward + cos * right) * stride,
     z: session.pos.z + (-cos * forward - sin * right) * stride,
   };
-  session.pos = resolveCircle(next, PLAYER_RADIUS, COLLIDERS);
+  // Shut turnstile flaps are solid for whoever has not swiped a badge yet.
+  session.pos = resolveCircle(resolveCircle(next, PLAYER_RADIUS, COLLIDERS), PLAYER_RADIUS, gateBars(snap, session.pos));
   session.walking = true;
 }
 
@@ -370,7 +399,7 @@ function followPlace(dt: number): void {
   const place = nearestArea(camera.position);
   const night = session.snap?.phase === 'summary' || session.snap?.phase === 'final' || cineDemo === 'night';
   lighting.follow(place, night);
-  soundscape.update(dt, place, night, { x: session.pos.x, z: session.pos.z, time: roomTime(), airborne: session.jump.y > 0 });
+  soundscape.update(dt, place, night, { x: session.pos.x, z: session.pos.z, time: roomTime(), airborne: session.jump.y > 0, motion: trainRide.motion() });
   setNight(night);
   // Only the place you are in is drawn; everything else is a hundred metres away behind fog.
   for (const cell of world.children) cell.visible = cell.name === place;
@@ -409,15 +438,16 @@ function frame(dt: number, time: number): void {
     session.eye += (eye - session.eye) * Math.min(1, dt * 8);
     camera.position.y = session.eye + session.jump.y;
   }
-  if (!snap || inRoomPage) camera.position.y = EYE_HEIGHT;
+  if (!snap || inRoomPage) camera.position.y = snap ? EYE_HEIGHT : (parkedView?.eye ?? EYE_HEIGHT);
   if (cutscene.isPlaying()) {
     cutscene.update(dt, camera);
   } else {
     camera.position.x = session.pos.x;
     camera.position.z = session.pos.z;
-    const riding = areaAt(session.pos) === 'train' || (areaAt(session.pos) === 'van' && snap?.you.rolling === true);
-    camera.rotation.set(input.look.pitch, input.look.yaw, riding ? Math.sin(time * 1.7) * RIDE_SWAY : 0);
-    if (riding) camera.position.y += Math.sin(time * 9) * RIDE_RATTLE;
+    // The train only sways once it has pulled out, and harder as it picks up speed.
+    const riding = areaAt(session.pos) === 'train' ? trainRide.motion() : areaAt(session.pos) === 'van' && snap?.you.rolling === true ? 1 : 0;
+    camera.rotation.set(input.look.pitch, input.look.yaw, Math.sin(time * 1.7) * RIDE_SWAY * riding);
+    camera.position.y += Math.sin(time * 9) * RIDE_RATTLE * riding;
     actionCamera(dt, isWatching(snap) || (snap === null && actDemo !== null));
   }
   hands.root.visible = hands.root.visible && snap !== null && !inRoomPage && !thirdPerson();
@@ -425,10 +455,11 @@ function frame(dt: number, time: number): void {
   entities.root.visible = !cutscene.isStaged();
   handsShown = hands.root.visible;
   entities.placeSelf(session.pos.x, session.jump.y, session.pos.z, input.look.yaw + Math.PI);
-  mirrors.update(mirrorsOn ? session.pos : NOWHERE);
+  mirrors.update(mirrorsOn ? camera.position : NOWHERE);
   entities.update(dt, time);
   traffic.update(roomTime());
-  commuteFx.update(roomTime(), nearestArea(camera.position), session.snap?.you.rolling ?? true);
+  commuteFx.update(roomTime(), nearestArea(camera.position), session.snap?.you.rolling ?? true, gateWalkers(session.snap, session.pos));
+  trainRide.update(dt, nearestArea(camera.position) === 'train', rideState(session.snap, time));
   followPlace(dt);
   quality.update(dt);
   renderer.toneMappingExposure = cutscene.isPlaying() ? CUTSCENE_EXPOSURE : EXPOSURE;

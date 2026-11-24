@@ -14,6 +14,13 @@ const SEAT_COLORS = ['#f59e0b', '#fbbf24'];
 const CEILING = 2.25;
 const WINDOW = { sill: 0.95, head: 1.9 };
 const DOOR_XS = [402.2, 409, 415.8];
+const DOOR_LEAF = 0.65;
+const DOOR_HEIGHT = 1.95;
+const WALL_INSET = 0.04;
+const POST_WIDTH = 0.3;
+const JAMB_WIDTH = 0.1;
+/** The doors on the platform (north) side really open: client/scene/trainRide.ts owns their leaves and the view outside. */
+export const CAR_DOORS = { xs: DOOR_XS, leaf: DOOR_LEAF, height: DOOR_HEIGHT, wallZ: CAR.z0 + WALL_INSET } as const;
 const ADS = ['加班？先来一杯', '租房免中介费（假的）', '英语 30 天速成', '今天你对齐了吗', '脱发热线 400-KPI', '周末不上班的公司，招人'];
 const SEAT_PITCH = 0.5;
 
@@ -31,25 +38,41 @@ const carBench: Builder = (w, d, index) => {
   ];
 };
 
+/** The stretches of side wall left standing between open doorways. */
+function wallSpans(): { mid: number; length: number }[] {
+  const cuts = [CAR.x0, ...DOOR_XS.flatMap((x) => [x - DOOR_LEAF, x + DOOR_LEAF]), CAR.x1];
+  return Array.from({ length: cuts.length / 2 }, (_, i) => ({ mid: (cuts[i * 2] + cuts[i * 2 + 1]) / 2, length: cuts[i * 2 + 1] - cuts[i * 2] }));
+}
+
+/** What fills a side below the header: an unbroken dado with fixed doors, or a wall with real doorways in it. */
+function lowerWall(z: number, inward: number, isOpenSide: boolean): THREE.Object3D[] {
+  const windowH = WINDOW.head - WINDOW.sill;
+  const windowY = (WINDOW.sill + WINDOW.head) / 2;
+  const pane = (length: number, mid: number): THREE.Mesh => box(length, windowH, 0.02, glass('#0b1220', isOpenSide ? 0.25 : 0.55), mid, windowY, z - inward * 0.02);
+  if (!isOpenSide) {
+    const doors = DOOR_XS.flatMap((x) => [-0.33, 0.33].flatMap((o) => [box(0.62, DOOR_HEIGHT, 0.05, shiny('#aeb4ba'), x + o, 0.98, z + inward * 0.03), box(0.36, 0.7, 0.06, glass('#0b1220', 0.85), x + o, 1.4, z + inward * 0.03)]));
+    return [box(LENGTH, WINDOW.sill, 0.08, shiny(STEEL), MID_X, WINDOW.sill / 2, z), pane(LENGTH, MID_X), box(LENGTH, 3, 0.1, '#050506', MID_X, 1.5, z - inward * 0.9), ...doors];
+  }
+  const jambs = DOOR_XS.flatMap((x) => [-1, 1].map((s) => box(JAMB_WIDTH, windowH, 0.08, shiny(STEEL), x + s * (DOOR_LEAF + JAMB_WIDTH / 2), windowY, z)));
+  return [...wallSpans().flatMap((span) => [box(span.length, WINDOW.sill, 0.08, shiny(STEEL), span.mid, WINDOW.sill / 2, z), pane(span.length, span.mid)]), ...jambs];
+}
+
 /** One long side of the car: steel dado, windows between posts, ad strip above. `inward` points into the car. */
-function sideWall(z: number, inward: number): THREE.Object3D[] {
-  const posts = Array.from({ length: 10 }, (_, i) => CAR.x0 + i * 2);
+function sideWall(z: number, inward: number, isOpenSide: boolean): THREE.Object3D[] {
+  const inDoorway = (x: number): boolean => isOpenSide && DOOR_XS.some((door) => Math.abs(door - x) < DOOR_LEAF + POST_WIDTH / 2);
+  const posts = Array.from({ length: 10 }, (_, i) => CAR.x0 + i * 2).filter((x) => !inDoorway(x));
   const ads = ADS.map((text, i) => {
     const ad = turn(textPlane(text, 2.2, 0.3, { bg: i % 2 === 0 ? '#fde047' : '#1e3a8a', fg: i % 2 === 0 ? '#111111' : '#ffffff' }), inward > 0 ? 0 : Math.PI);
     ad.position.set(CAR.x0 + 2 + i * 2.8, 2.07, z + inward * 0.045);
     return ad;
   });
-  const doors = DOOR_XS.flatMap((x) => [-0.33, 0.33].flatMap((o) => [box(0.62, 1.95, 0.05, shiny('#aeb4ba'), x + o, 0.98, z + inward * 0.03), box(0.36, 0.7, 0.06, glass('#0b1220', 0.85), x + o, 1.4, z + inward * 0.03)]));
   const sills = DOOR_XS.flatMap((x) => [box(1.3, 0.012, 0.3, shiny(STEEL_DARK), x, 0.007, z + inward * 0.19), box(1.3, 0.014, 0.06, '#f2c230', x, 0.008, z + inward * 0.37)]);
   return [
     ...sills,
-    box(LENGTH, WINDOW.sill, 0.08, shiny(STEEL), MID_X, WINDOW.sill / 2, z),
+    ...lowerWall(z, inward, isOpenSide),
     box(LENGTH, CEILING - WINDOW.head, 0.08, shiny(STEEL), MID_X, (CEILING + WINDOW.head) / 2, z),
-    ...posts.map((x) => box(0.3, WINDOW.head - WINDOW.sill, 0.08, shiny(STEEL), x, (WINDOW.sill + WINDOW.head) / 2, z)),
-    box(LENGTH, WINDOW.head - WINDOW.sill, 0.02, glass('#0b1220', 0.55), MID_X, (WINDOW.sill + WINDOW.head) / 2, z - inward * 0.02),
-    box(LENGTH, 3, 0.1, '#050506', MID_X, 1.5, z - inward * 0.9),
+    ...posts.map((x) => box(POST_WIDTH, WINDOW.head - WINDOW.sill, 0.08, shiny(STEEL), x, (WINDOW.sill + WINDOW.head) / 2, z)),
     ...ads,
-    ...doors,
   ];
 }
 
@@ -89,7 +112,7 @@ function riders(): THREE.Object3D[] {
 
 function trainDecor(): THREE.Object3D[] {
   const free = SEAT_XS.map((x) => box(0.4, 0.004, 0.3, glow('#bbf7d0'), x, 0.466, CAR.z0 + 0.4));
-  return [...sideWall(CAR.z0 + 0.04, 1), ...sideWall(CAR.z1 - 0.04, -1), ...endWall(CAR.x0 + 0.04, 1), ...endWall(CAR.x1 - 0.04, -1), ...ceilingAndRails(), ...riders(), ...free, group(0, 0, 0)];
+  return [...sideWall(CAR.z0 + WALL_INSET, 1, true), ...sideWall(CAR.z1 - WALL_INSET, -1, false), ...endWall(CAR.x0 + 0.04, 1), ...endWall(CAR.x1 - 0.04, -1), ...ceilingAndRails(), ...riders(), ...free, group(0, 0, 0)];
 }
 
 export const train: RoomArt = { builders: { carBench }, decor: trainDecor };

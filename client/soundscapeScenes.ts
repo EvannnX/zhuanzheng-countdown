@@ -49,6 +49,8 @@ export const SCENES: Partial<Record<AreaId, Scene>> = {
   warehouse: { music: 'office', musicVolume: 0.09, beds: {} },
   lift: { music: 'office', musicVolume: 0.1, beds: { fan: 0.1 } },
 };
+/** Beds that are the sound of a vehicle under way: silent while it stands still. */
+export const MOTION_LOOPS: readonly LoopId[] = ['trainRide'];
 /** Places this file has not heard of yet: music only, rather than the wrong ambience. */
 export const DEFAULT_SCENE: Scene = { music: 'office', musicVolume: 0.12, beds: {} };
 export const NIGHT_SCENE: Scene = { music: 'office', musicVolume: 0.12, beds: { traffic: 0.08 } };

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { LANES } from '../../shared/hazards.ts';
+import { LIFT_OPENINGS } from '../../shared/liftDoors.ts';
 import { DOORS, ROOMS, WALLS, WALL_HEIGHT, areaById, roomName } from '../../shared/world.ts';
 import type { Door, Room, RoomId } from '../../shared/world.ts';
 import { box, cyl, glass, glow, group, rbox, shiny, textPlane, turn } from './kit.ts';
@@ -87,6 +88,9 @@ const DOCKS: readonly Win[] = LANES.filter((l) => l.area === 'warehouse').flatMa
   [WAREHOUSE.x0, WAREHOUSE.x1].map((x) => win('x', x, l.z - DOCK_WIDTH / 2, l.z + DOCK_WIDTH / 2)),
 );
 const isDock = (o: Win): boolean => DOCKS.includes(o);
+/** Lift doorways: a plain gap with the wall carried over it; the doors and the car behind are drawn elsewhere. */
+const LIFT_GAPS: readonly Win[] = LIFT_OPENINGS.map((o) => win(o.axis, o.at, o.from, o.to, { head: o.top }));
+const isLiftGap = (o: Win): boolean => LIFT_GAPS.includes(o);
 
 /** What an outer wall is built of: brick shells for the warehouse, the flat's window walls and the tower's gable ends. */
 function finishOf(axis: Axis, at: number, a: number): Paint {
@@ -107,10 +111,11 @@ function walls(): THREE.Object3D[] {
     const [a, b] = axis === 'z' ? [w.x0, w.x1] : [w.z0, w.z1];
     if (w.low) return parapet(axis, at, a, b);
     const finish = finishOf(axis, at, a);
-    const cuts = [...WINDOWS, ...DOCKS].filter((o) => o.axis === axis && Math.abs(o.at - at) < 0.01 && o.from >= a && o.to <= b).sort((p, q) => p.from - q.from);
+    const cuts = [...WINDOWS, ...DOCKS, ...LIFT_GAPS].filter((o) => o.axis === axis && Math.abs(o.at - at) < 0.01 && o.from >= a && o.to <= b).sort((p, q) => p.from - q.from);
     const edges = [a, ...cuts.flatMap((o) => [o.from, o.to]), b];
     const solid = edges.flatMap((start, i) => (i % 2 === 0 && edges[i + 1] > start ? [along(axis, at, start, edges[i + 1], 0, WALL_HEIGHT, WALL_T, finish)] : []));
-    return [...solid, ...cuts.flatMap((o) => (isDock(o) ? dockUnit(o, finish, door) : windowUnit(o, finish)))];
+    const lintel = (o: Win): THREE.Object3D[] => [along(axis, at, o.from, o.to, o.head ?? DOOR_TOP, WALL_HEIGHT, WALL_T, finish)];
+    return [...solid, ...cuts.flatMap((o) => (isDock(o) ? dockUnit(o, finish, door) : isLiftGap(o) ? lintel(o) : windowUnit(o, finish)))];
   });
 }
 
@@ -123,7 +128,7 @@ function perimeter(room: Room, y0: number, y1: number, thickness: number, p: Pai
     { axis: 'x', at: room.x1, a: room.z0, b: room.z1, side: -1 },
   ];
   return edges.flatMap((e) => {
-    const gaps = DOORS.filter((d) => d.axis === e.axis && d.at === e.at && d.from >= e.a && d.to <= e.b).sort((p1, p2) => p1.from - p2.from);
+    const gaps = [...DOORS, ...LIFT_OPENINGS].filter((d) => d.axis === e.axis && d.at === e.at && d.from >= e.a && d.to <= e.b).sort((p1, p2) => p1.from - p2.from);
     const cuts = [e.a + 0.1, ...gaps.flatMap((g) => [g.from - 0.05, g.to + 0.05]), e.b - 0.1];
     return cuts.flatMap((start, i) =>
       i % 2 === 0 && cuts[i + 1] > start ? [along(e.axis, e.at, start, cuts[i + 1], y0, y1, thickness, p, e.side * (WALL_T / 2 + thickness / 2))] : [],

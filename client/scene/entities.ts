@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { PlayerStatus, Snapshot } from '../../shared/protocol.ts';
 import { NPC_NAMES, STATIONS } from '../../shared/world.ts';
+import { tr } from '../i18n.ts';
 import { NPC_LOOKS, PLAYER_LOOKS, makeCharacter } from './characters.ts';
 import type { Character } from './characters.ts';
 import { ball, group, labelSprite, rbox, turn } from './kit.ts';
@@ -8,6 +9,36 @@ import { ball, group, labelSprite, rbox, turn } from './kit.ts';
 const ICON_Y = 2.25;
 const ARROW_Y = 2.75;
 const CROWN_Y = 2.55;
+const ALERT_Y = 1.7;
+const STALL_SIGN = { x: 18.6, y: 2.5, z: 10.5 };
+
+/** The labels that are words rather than emoji; they are painted in the language in use. */
+interface WordLabels {
+  /** Drawn over everything, so the director can be tracked down through walls. */
+  readonly npcArrow: THREE.Sprite;
+  readonly alert: THREE.Sprite;
+  readonly stall: THREE.Sprite;
+}
+
+function makeWordLabels(): WordLabels {
+  const npcArrow = labelSprite(tr('▼ 签字'), 0.34, { fg: '#fde047' });
+  npcArrow.material.depthTest = false;
+  npcArrow.renderOrder = 10;
+  npcArrow.visible = false;
+  const alert = labelSprite(tr('⚠️ 卡纸'), 0.36, { bg: '#dc2626', fg: '#ffffff' });
+  const printer = STATIONS.find((s) => s.type === 'printer');
+  if (printer) alert.position.set(printer.ax, ALERT_Y, printer.az);
+  alert.visible = false;
+  const stall = labelSprite(tr('老张 · 摸鱼小卖部'), 0.3, { bg: '#b45309', fg: '#fff7d6' });
+  stall.position.set(STALL_SIGN.x, STALL_SIGN.y, STALL_SIGN.z);
+  return { npcArrow, alert, stall };
+}
+
+function disposeSprite(sprite: THREE.Sprite): void {
+  sprite.removeFromParent();
+  sprite.material.map?.dispose();
+  sprite.material.dispose();
+}
 
 /** A banana peel: three flaps around a stub. */
 function peel(): THREE.Group {
@@ -18,6 +49,8 @@ function peel(): THREE.Group {
 export interface Entities {
   readonly root: THREE.Group;
   sync(snap: Snapshot): void;
+  /** Repaint the word labels after the language has changed. */
+  relabel(): void;
   /** Put the player's own body (seen only in mirrors) where the camera is. */
   placeSelf(x: number, y: number, z: number, yaw: number): void;
   /** Force a routine on the player's own body (`?act=` art preview). */
@@ -35,11 +68,7 @@ export function makeEntities(): Entities {
   const crown = labelSprite('👑', 0.36);
   crown.visible = false;
   let leaderId = '';
-  // Drawn over everything, so the director can be tracked down through walls.
-  const npcArrow = labelSprite('▼ 签字', 0.34, { fg: '#fde047' });
-  npcArrow.material.depthTest = false;
-  npcArrow.renderOrder = 10;
-  npcArrow.visible = false;
+  let words = makeWordLabels();
   let wantedNpc = '';
   let self: Character | null = null;
   let selfLook = -1;
@@ -69,13 +98,7 @@ export function makeEntities(): Entities {
       return [s.id, arrow] as const;
     }),
   );
-  const alert = labelSprite('⚠️ 卡纸', 0.36, { bg: '#dc2626', fg: '#ffffff' });
-  const printer = STATIONS.find((s) => s.type === 'printer');
-  if (printer) alert.position.set(printer.ax, 1.7, printer.az);
-  alert.visible = false;
-  const stall = labelSprite('老张 · 摸鱼小卖部', 0.3, { bg: '#b45309', fg: '#fff7d6' });
-  stall.position.set(18.6, 2.5, 10.5);
-  root.add(...markers.values(), ...arrows.values(), alert, stall, crown, npcArrow);
+  root.add(...markers.values(), ...arrows.values(), ...Object.values(words), crown);
 
   const ensure = (id: string, make: () => Character): Character => {
     const existing = characters.get(id);
@@ -106,7 +129,7 @@ export function makeEntities(): Entities {
       }
       for (const n of snap.npcs) {
         alive.add(n.id);
-        ensure(n.id, () => makeCharacter(NPC_LOOKS[n.id], NPC_NAMES[n.id], n.x, n.z, n.yaw)).moveTo(n.x, n.z, n.yaw);
+        ensure(n.id, () => makeCharacter(NPC_LOOKS[n.id], tr(NPC_NAMES[n.id]), n.x, n.z, n.yaw)).moveTo(n.x, n.z, n.yaw);
       }
       for (const [id, character] of characters) {
         if (alive.has(id)) continue;
@@ -115,7 +138,7 @@ export function makeEntities(): Entities {
       }
       const targets = new Set(snap.you.tasks.map((t) => t.target));
       for (const [id, arrow] of arrows) arrow.visible = snap.phase === 'day' && targets.has(id);
-      alert.visible = snap.printerBroken;
+      words.alert.visible = snap.printerBroken;
       wantedNpc = (snap.phase === 'day' && snap.you.tasks.find((t) => t.targetNpc)?.targetNpc) || '';
 
       const seen = new Set(snap.traps.map((t) => t.id));
@@ -134,6 +157,13 @@ export function makeEntities(): Entities {
       // The KPI leader wears a crown, so everyone knows who to go after.
       const leader = snap.ranking[0];
       leaderId = snap.players.length > 1 && leader && leader.kpi > 0 && !leader.fired ? leader.id : '';
+    },
+    relabel() {
+      const next = makeWordLabels();
+      next.alert.visible = words.alert.visible;
+      Object.values(words).forEach(disposeSprite);
+      words = next;
+      root.add(...Object.values(words));
     },
     placeSelf(x, y, z, yaw) {
       selfAt = { x, y, z, yaw };
@@ -161,8 +191,8 @@ export function makeEntities(): Entities {
       if (wearer) crown.position.set(wearer.root.position.x, CROWN_Y + Math.sin(time * 3) * 0.04, wearer.root.position.z);
       const bounce = Math.sin(time * 4) * 0.08;
       const wanted = characters.get(wantedNpc);
-      npcArrow.visible = wanted !== undefined;
-      if (wanted) npcArrow.position.set(wanted.root.position.x, ARROW_Y + 0.1 + bounce, wanted.root.position.z);
+      words.npcArrow.visible = wanted !== undefined;
+      if (wanted) words.npcArrow.position.set(wanted.root.position.x, ARROW_Y + 0.1 + bounce, wanted.root.position.z);
       for (const arrow of arrows.values()) if (arrow.visible) arrow.position.y = ARROW_Y + bounce;
     },
   };

@@ -1,6 +1,6 @@
 import { MAX_PLAYERS } from '../../shared/constants.ts';
 import type { Snapshot } from '../../shared/protocol.ts';
-import { byId, h, setChildren } from './dom.ts';
+import { byId, h, raw, setChildren } from './dom.ts';
 
 export interface WaitingRoom {
   /** Show the room page while the room is in its lobby; hide it otherwise. */
@@ -23,7 +23,7 @@ export function createWaitingRoom(onStart: () => void, onLeave: () => void): Wai
     const leave = h('button', 'leave', '离开房间') as HTMLButtonElement;
     leave.type = 'button';
     leave.addEventListener('click', onLeave);
-    const seats = snap.players.map((p) => h('div', `seat${p.id === snap.you.id ? ' me' : ''}`, h('span', '', p.id === snap.hostId ? '👑' : '🪪'), h('b', '', p.name), h('em', '', p.id === snap.hostId ? '房主' : '已加入')));
+    const seats = snap.players.map((p) => h('div', `seat${p.id === snap.you.id ? ' me' : ''}`, h('span', '', p.id === snap.hostId ? '👑' : '🪪'), h('b', '', raw(p.name)), h('em', '', p.id === snap.hostId ? '房主' : '已加入')));
     setChildren(root, [
       h('h2', '', '房间号'),
       h('div', 'code', snap.code),

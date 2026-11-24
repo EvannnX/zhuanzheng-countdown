@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { PlayerStatus } from '../../shared/protocol.ts';
 import type { ItemKind } from '../../shared/tasks.ts';
+import { tr } from '../i18n.ts';
 import { NPC_LOOKS, PLAYER_LOOKS, makeCharacter } from './characters.ts';
 import type { Character, Look } from './characters.ts';
 
@@ -49,7 +50,7 @@ export function makeCast(): Cast {
     const existing = actors.get(id);
     if (existing) return existing;
     const role = ROLES[id];
-    const created = makeCharacter(role.look, role.name, 0, 0, 0, role.intern);
+    const created = makeCharacter(role.look, tr(role.name), 0, 0, 0, role.intern);
     actors.set(id, created);
     root.add(created.root);
     return created;

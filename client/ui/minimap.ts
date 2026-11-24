@@ -2,6 +2,7 @@ import { AVENUE, LANES, ROADS, vehiclesAt } from '../../shared/hazards.ts';
 import type { Snapshot } from '../../shared/protocol.ts';
 import { AREAS, DOORS, ROOMS, areaAt, areaById, stationById } from '../../shared/world.ts';
 import type { Area } from '../../shared/world.ts';
+import { tr, trMap } from '../i18n.ts';
 import { byId } from './dom.ts';
 
 const WIDTH = 286;
@@ -54,7 +55,7 @@ export function createMinimap(): Minimap {
         ctx.lineWidth = 1.5;
         ctx.strokeRect(px(room.x0), pz(room.z0), (room.x1 - room.x0) * scale, (room.z1 - room.z0) * scale);
         ctx.fillStyle = 'rgba(17,24,39,0.7)';
-        if (room.id !== 'corridor') ctx.fillText(SHORT_NAMES[room.id] ?? room.name, px((room.x0 + room.x1) / 2), pz((room.z0 + room.z1) / 2));
+        if (room.id !== 'corridor') ctx.fillText(trMap(SHORT_NAMES[room.id] ?? room.name), px((room.x0 + room.x1) / 2), pz((room.z0 + room.z1) / 2));
       }
       const roads = area.id === 'street' ? ROADS : area.id === 'plaza' ? [AVENUE] : [];
       if (roads.length > 0) {
@@ -86,7 +87,7 @@ export function createMinimap(): Minimap {
       if (area.id === 'office' && zhang) {
         dot(zhang.ax, zhang.az, 4, '#b45309');
         ctx.fillStyle = '#7c2d12';
-        ctx.fillText('老张', px(zhang.ax), pz(zhang.az) - 9);
+        ctx.fillText(tr('老张'), px(zhang.ax), pz(zhang.az) - 9);
       }
 
       const pulse = 4 + Math.sin(time * 5) * 1.5;
@@ -119,7 +120,7 @@ export function createMinimap(): Minimap {
 
       ctx.fillStyle = 'rgba(17,24,39,0.85)';
       ctx.textAlign = 'left';
-      ctx.fillText(AREAS.find((a) => a.id === area.id)?.name ?? '', 6, HEIGHT - 8);
+      ctx.fillText(tr(AREAS.find((a) => a.id === area.id)?.name ?? ''), 6, HEIGHT - 8);
     },
   };
 }

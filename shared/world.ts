@@ -32,6 +32,12 @@ export interface Room extends Rect {
  * The game spans five separate places. They share one coordinate space but sit
  * hundreds of metres apart, so only the one you are standing in is ever visible.
  */
+/** The platform is three train-lengths long; the fare line is at its west end. */
+const SUBWAY_SPAN = { x0: 200, x1: 284 } as const;
+const PILLAR_PITCH = 6;
+const BENCH_PITCH = 12;
+const spaced = (from: number, to: number, pitch: number): number[] => Array.from({ length: Math.floor((to - from) / pitch) + 1 }, (_, i) => from + i * pitch);
+
 export type AreaId = 'office' | 'home' | 'street' | 'subway' | 'warehouse' | 'train' | 'plaza' | 'lift' | 'van';
 export interface Area extends Rect {
   readonly id: AreaId;
@@ -41,7 +47,7 @@ export const AREAS: readonly Area[] = [
   { id: 'office', name: '鲸跃科技 12F', x0: 0, z0: 0, x1: 52, z1: 28 },
   { id: 'home', name: '合租屋', x0: 0, z0: 600, x1: 16, z1: 612 },
   { id: 'street', name: '上班路上', x0: 100, z0: 600, x1: 132, z1: 640 },
-  { id: 'subway', name: '地铁站', x0: 200, z0: 600, x1: 228, z1: 610 },
+  { id: 'subway', name: '地铁站', ...SUBWAY_SPAN, z0: 600, z1: 610 },
   { id: 'warehouse', name: '外派 · 物流仓库', x0: 300, z0: 600, x1: 340, z1: 624 },
   { id: 'train', name: '地铁车厢', x0: 400, z0: 600, x1: 418, z1: 602.8 },
   // The avenue, the forecourt and the tower's ground-floor lobby behind the glass.
@@ -82,7 +88,7 @@ export const ROOMS: readonly Room[] = [
   { id: 'terrace', name: '天台', floor: '#9fa89e', x0: 40, z0: 8, x1: 52, z1: 24, outdoor: true },
   { id: 'home', name: '合租屋', floor: '#c9a36b', x0: 0, z0: 600, x1: 16, z1: 612 },
   { id: 'street', name: '街道', floor: '#b9bec4', x0: 100, z0: 600, x1: 132, z1: 640, outdoor: true },
-  { id: 'subway', name: '站台', floor: '#d9dde2', x0: 200, z0: 600, x1: 228, z1: 610 },
+  { id: 'subway', name: '站台', floor: '#d9dde2', ...SUBWAY_SPAN, z0: 600, z1: 610 },
   { id: 'warehouse', name: '仓库', floor: '#aeb4ba', x0: 300, z0: 600, x1: 340, z1: 624 },
   { id: 'train', name: '车厢', floor: '#3b3f46', x0: 400, z0: 600, x1: 418, z1: 602.8 },
   { id: 'plaza', name: '大街', floor: '#c3c7cc', x0: 500, z0: 600, x1: 530, z1: TOWER_FACADE_Z, outdoor: true },
@@ -153,16 +159,26 @@ const enclose = (a: Rect, hidden = false): WallRect[] => [
 
 /** z of the platform edge: beyond it are the tracks. */
 export const PLATFORM_EDGE_Z = 606;
+/** West of this x the station is the fare-control concourse: a tiled wall stands between it and the track. */
+export const CONCOURSE_END_X = 207;
+/** The gap in the concourse's west wall where the stairs from the street come down. */
+export const SUBWAY_STAIRS = { z0: 600.9, z1: 603.7 } as const;
 
 export const WALLS: readonly WallRect[] = [
   ...enclose(areaById('home')),
   ...enclose(areaById('street'), true),
   // Subway: same collision as enclose(), but the track-side part of each end wall is not drawn (tunnel mouths).
-  ...wallLine('z', 600, 200, 228),
-  ...wallLine('z', 610, 200, 228),
-  ...[200, 228].flatMap((x) => [...wallLine('x', x, 600, PLATFORM_EDGE_Z), ...wallLine('x', x, PLATFORM_EDGE_Z, 610, false, true)]),
+  ...wallLine('z', 600, SUBWAY_SPAN.x0, SUBWAY_SPAN.x1),
+  // Collision only: beyond it are the second track and the opposite platform, which you can see but not reach.
+  ...wallLine('z', 610, SUBWAY_SPAN.x0, SUBWAY_SPAN.x1, false, true),
+  ...[SUBWAY_SPAN.x0, SUBWAY_SPAN.x1].flatMap((x) => wallLine('x', x, PLATFORM_EDGE_Z, 610, false, true)),
+  ...wallLine('x', SUBWAY_SPAN.x1, 600, PLATFORM_EDGE_Z),
+  // West end: the stairwell is drawn open (client/scene/rooms/subwayStairs.ts) but cannot be climbed.
+  ...wallLine('x', SUBWAY_SPAN.x0, 600, SUBWAY_STAIRS.z0),
+  ...wallLine('x', SUBWAY_SPAN.x0, SUBWAY_STAIRS.z0, SUBWAY_STAIRS.z1, false, true),
+  ...wallLine('x', SUBWAY_SPAN.x0, SUBWAY_STAIRS.z1, PLATFORM_EDGE_Z),
   // Collision only: the platform edge is open, as on a real platform.
-  ...wallLine('z', PLATFORM_EDGE_Z, 200, 228, true, true),
+  ...wallLine('z', PLATFORM_EDGE_Z, SUBWAY_SPAN.x0, SUBWAY_SPAN.x1, true, true),
   ...enclose(areaById('warehouse')),
   ...enclose(areaById('train'), true),
   // The avenue and forecourt have invisible edges; the facade leaves a gap for the revolving door.
@@ -314,15 +330,16 @@ const AWAY_PROPS: readonly Prop[] = [
   prop('subwayEntrance', 116, 638.6, 6, 2.4, 'n'),
   prop('busStop', 126, 620, 3.4, 1.2),
   // subway platform
-  ...[209, 215, 221].map((x) => prop('pillar', x, 602.2, 0.4, 0.4)),
-  ...[206.2, 211, 217, 223].map((x) => prop('pillar', x, 605.3, 0.4, 0.4)),
-  // fare line: you walk between the turnstiles to reach the platform
-  ...[600.4, 601.8, 603.2, 604.6].map((z) => prop('turnstile', 206.2, z, 1.2, 0.3)),
+  ...spaced(212, SUBWAY_SPAN.x1 - 4, PILLAR_PITCH).map((x) => prop('pillar', x, 602.2, 0.4, 0.4)),
+  // The edge row stands midway between train doors, so no column blocks a door.
+  ...spaced(215, SUBWAY_SPAN.x1 - 2, PILLAR_PITCH).map((x) => prop('pillar', x, 605.3, 0.4, 0.4)),
+  // fare line: you walk between the turnstiles to reach the platform; the locked service gate closes the gap by the wall
+  ...[600.4, 601.8, 603.2].map((z) => prop('turnstile', 206.2, z, 1.2, 0.3)),
+  prop('serviceGate', 206.2, 605.15, 0.16, 1.3),
   prop('tokenBooth', 201.3, 604.9, 1.8, 1.6, 'e'),
   prop('fareMachine', 202.4, 600.5, 0.9, 0.7),
   prop('fareMachine', 203.5, 600.5, 0.9, 0.7),
-  prop('platformBench', 210, 600.6, 2.4, 0.7),
-  prop('platformBench', 218, 600.6, 2.4, 0.7),
+  ...spaced(210, SUBWAY_SPAN.x1 - 6, BENCH_PITCH).map((x) => prop('platformBench', x, 600.6, 2.4, 0.7)),
   // train car: benches down both sides, the south one is already full
   ...[[400.8, 1], [405.6, 5], [412.4, 5], [417.2, 1]].flatMap(([x, w]) => [prop('carBench', x, 600.35, w, 0.5), prop('carBench', x, 602.45, w, 0.5, 'n')]),
   // the avenue in front of the tower: subway exit on the far sidewalk, whale and shuttle on the near one
@@ -479,7 +496,8 @@ const station = (
 
 export const deskId = (index: number): string => `desk${index}`;
 
-export const TRAIN_DOOR_XS = [208, 214, 220];
+/** One door per car, all five cars: the train stops in the middle of the platform. */
+export const TRAIN_DOOR_XS = [224, 230, 236, 242, 248];
 
 const AWAY_STATIONS: readonly Station[] = [
   station('wash0', 'wash', '洗漱台', '🪥', 14.4, 602, 15.45, 602),

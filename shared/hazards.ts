@@ -78,10 +78,11 @@ const AVENUE_CARS = { x0: 461.4, x1: 581.4, signal: true };
 const AVENUE_BUSES = { x0: 447.8, x1: 567.8, signal: true };
 
 export const LANES: readonly Lane[] = [
-  lane('road1a', 'street', 'car', 611.5, 1, 9, 4),
-  lane('road1b', 'street', 'car', 614.5, -1, 12, 4),
-  lane('road2a', 'street', 'car', 625.5, 1, 14, 4),
-  lane('road2b', 'street', 'bus', 628.5, -1, 8, 3),
+  // Right-hand traffic: on each road the lane with the larger z heads +x, so kerbs are on the drivers' right.
+  lane('road1a', 'street', 'car', 611.5, -1, 9, 4),
+  lane('road1b', 'street', 'car', 614.5, 1, 12, 4),
+  lane('road2a', 'street', 'car', 625.5, -1, 14, 4),
+  lane('road2b', 'street', 'bus', 628.5, 1, 8, 3),
   lane('fork1', 'warehouse', 'forklift', 605, -1, 4.5, 3),
   lane('fork2', 'warehouse', 'forklift', 612, 1, 6, 3),
   lane('fork3', 'warehouse', 'forklift', 619.3, -1, 5, 3),
@@ -186,6 +187,9 @@ const LIFT_STOPS = [
   { from: 0.62, to: 0.76, floor: 9 },
 ] as const;
 
+/** The last stretch of the ride is spent stopped at the destination with the doors open, before everyone steps out. */
+const LIFT_ARRIVE_FROM = 0.86;
+
 export interface LiftCarState {
   readonly floor: number;
   readonly doorsOpen: boolean;
@@ -203,7 +207,8 @@ export function liftCarAt(t: number, rideSeconds: number, down = false): LiftCar
   const u = sinceClose / rideSeconds;
   const stop = LIFT_STOPS.find((st) => u >= st.from && u < st.to);
   if (stop) return { floor: show(stop.floor), doorsOpen: true, crowd: true };
-  const legs = [{ from: 0, to: LIFT_STOPS[0].from, a: 1, b: LIFT_STOPS[0].floor }, { from: LIFT_STOPS[0].to, to: LIFT_STOPS[1].from, a: LIFT_STOPS[0].floor, b: LIFT_STOPS[1].floor }, { from: LIFT_STOPS[1].to, to: 1, a: LIFT_STOPS[1].floor, b: LIFT.floors }];
+  if (u >= LIFT_ARRIVE_FROM) return { floor: show(LIFT.floors), doorsOpen: true, crowd: false };
+  const legs = [{ from: 0, to: LIFT_STOPS[0].from, a: 1, b: LIFT_STOPS[0].floor }, { from: LIFT_STOPS[0].to, to: LIFT_STOPS[1].from, a: LIFT_STOPS[0].floor, b: LIFT_STOPS[1].floor }, { from: LIFT_STOPS[1].to, to: LIFT_ARRIVE_FROM, a: LIFT_STOPS[1].floor, b: LIFT.floors }];
   const leg = legs.find((l) => u < l.to) ?? legs[2];
   const k = Math.max(0, (u - leg.from) / (leg.to - leg.from));
   return { floor: show(Math.min(leg.b, Math.floor(leg.a + k * (leg.b - leg.a)))), doorsOpen: false, crowd: false };

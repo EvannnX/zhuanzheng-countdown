@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { PLATFORM_EDGE_Z, WALL_HEIGHT, areaById } from '../../../shared/world.ts';
+import { CONCOURSE_END_X, PLATFORM_EDGE_Z, WALL_HEIGHT, areaById } from '../../../shared/world.ts';
 import { fuse } from '../fuse.ts';
 import { ball, box, glow, group, shiny } from '../kit.ts';
 
@@ -11,6 +11,8 @@ export const TUNNEL = { x0: STATION.x0 - TUNNEL_REACH, x1: STATION.x1 + TUNNEL_R
 /** Centre line of the track the platform train runs on. */
 export const TRACK_Z = 607.9;
 
+/** The west bore starts where the concourse wall does: the track beside the fare-control room is already tunnel. */
+const WEST_MOUTH_X = CONCOURSE_END_X;
 const FULL = TUNNEL.x1 - TUNNEL.x0;
 const MID_X = (TUNNEL.x0 + TUNNEL.x1) / 2;
 const SOUTH_FACE_Z = STATION.z1 - 0.2;
@@ -38,32 +40,40 @@ const LENSES: readonly { on: string; off: string }[] = [
   { on: '#ef4444', off: '#3a1010' },
 ];
 
-const every = (from: number, to: number, pitch: number): number[] => Array.from({ length: Math.max(0, Math.floor((to - from) / pitch) + 1) }, (_, i) => from + i * pitch);
+export const every = (from: number, to: number, pitch: number): number[] => Array.from({ length: Math.max(0, Math.floor((to - from) / pitch) + 1) }, (_, i) => from + i * pitch);
 
 /** Ballast, sleepers, running rails and the covered third rail, end to end. */
-function track(): THREE.Object3D[] {
+export function rails(x0: number, x1: number, trackZ: number, thirdRailZ: number): THREE.Object3D[] {
+  const length = x1 - x0;
+  const mid = (x0 + x1) / 2;
   return [
-    box(FULL, 0.02, STATION.z1 - PLATFORM_EDGE_Z, '#141517', MID_X, 0.012, (PLATFORM_EDGE_Z + STATION.z1) / 2),
-    ...every(TUNNEL.x0 + 0.4, TUNNEL.x1 - 0.2, SLEEPER_PITCH).map((x) => box(0.22, 0.05, 2.3, '#3b2f25', x, 0.035, TRACK_Z)),
-    ...[-HALF_GAUGE, HALF_GAUGE].map((o) => box(FULL, 0.1, 0.07, shiny('#8d949b'), MID_X, 0.09, TRACK_Z + o)),
-    box(FULL, 0.1, 0.16, '#d9d9d4', MID_X, 0.2, THIRD_RAIL_Z),
-    ...every(TUNNEL.x0 + 1, TUNNEL.x1 - 1, 2.9).map((x) => box(0.1, 0.2, 0.2, '#2a2a2c', x, 0.1, THIRD_RAIL_Z)),
+    ...every(x0 + 0.4, x1 - 0.2, SLEEPER_PITCH).map((x) => box(0.22, 0.05, 2.3, '#3b2f25', x, 0.035, trackZ)),
+    ...[-HALF_GAUGE, HALF_GAUGE].map((o) => box(length, 0.1, 0.07, shiny('#8d949b'), mid, 0.09, trackZ + o)),
+    box(length, 0.1, 0.16, '#d9d9d4', mid, 0.2, thirdRailZ),
+    ...every(x0 + 1, x1 - 1, 2.9).map((x) => box(0.1, 0.2, 0.2, '#2a2a2c', x, 0.1, thirdRailZ)),
   ];
 }
 
-/** The wall behind the track: one sooty face through station and tunnel, with riveted columns and cable runs. */
-function southWall(): THREE.Object3D[] {
+function track(): THREE.Object3D[] {
+  return [box(FULL, 0.02, STATION.z1 - PLATFORM_EDGE_Z, '#141517', MID_X, 0.012, (PLATFORM_EDGE_Z + STATION.z1) / 2), ...rails(TUNNEL.x0, TUNNEL.x1, TRACK_Z, THIRD_RAIL_Z)];
+}
+
+/** The wall behind the track inside a bore (x0..x1): a sooty face with riveted columns and cable runs. */
+function southWall(x0: number, x1: number): THREE.Object3D[] {
+  const length = x1 - x0;
+  const mid = (x0 + x1) / 2;
   return [
-    box(FULL, WALL_HEIGHT, 0.1, SOOT, MID_X, WALL_HEIGHT / 2, SOUTH_FACE_Z + 0.05),
-    ...every(TUNNEL.x0 + 1, TUNNEL.x1 - 1, RIB_PITCH).flatMap((x) => [box(0.16, WALL_HEIGHT, 0.04, '#22262a', x, WALL_HEIGHT / 2, SOUTH_FACE_Z - 0.18), box(0.04, WALL_HEIGHT, 0.16, '#22262a', x, WALL_HEIGHT / 2, SOUTH_FACE_Z - 0.1)]),
-    ...[1.95, 2.06, 2.17].map((y, i) => box(FULL, 0.035, 0.035, i === 1 ? '#5b2a12' : '#34383d', MID_X, y, SOUTH_FACE_Z - 0.23)),
+    box(length, WALL_HEIGHT, 0.1, SOOT, mid, WALL_HEIGHT / 2, SOUTH_FACE_Z + 0.05),
+    ...every(x0 + 1, x1 - 1, RIB_PITCH).flatMap((x) => [box(0.16, WALL_HEIGHT, 0.04, '#22262a', x, WALL_HEIGHT / 2, SOUTH_FACE_Z - 0.18), box(0.04, WALL_HEIGHT, 0.16, '#22262a', x, WALL_HEIGHT / 2, SOUTH_FACE_Z - 0.1)]),
+    ...[1.95, 2.06, 2.17].map((y, i) => box(length, 0.035, 0.035, i === 1 ? '#5b2a12' : '#34383d', mid, y, SOUTH_FACE_Z - 0.23)),
   ];
 }
 
 /** One running tunnel beyond a station end: `dir` is -1 for the west bore, +1 for the east. */
 function bore(dir: 1 | -1): THREE.Object3D[] {
-  const mouth = dir === 1 ? STATION.x1 : STATION.x0;
-  const end = mouth + dir * TUNNEL_REACH;
+  const mouth = dir === 1 ? STATION.x1 : WEST_MOUTH_X;
+  const end = dir === 1 ? TUNNEL.x1 : TUNNEL.x0;
+  const reach = Math.abs(end - mouth);
   const cx = (mouth + end) / 2;
   const [a, b] = [Math.min(mouth, end), Math.max(mouth, end)];
   const depth = STATION.z1 - NORTH_FACE_Z + 0.3;
@@ -73,9 +83,9 @@ function bore(dir: 1 | -1): THREE.Object3D[] {
     box(0.4, 0.09, 0.07, glow('#ffe9a8'), x, 2.42, z + out * 0.04),
   ];
   return [
-    box(TUNNEL_REACH - 0.3, WALL_HEIGHT, 0.2, CONCRETE, cx + dir * 0.15, WALL_HEIGHT / 2, NORTH_FACE_Z - 0.1),
+    box(reach - 0.3, WALL_HEIGHT, 0.2, CONCRETE, cx + dir * 0.15, WALL_HEIGHT / 2, NORTH_FACE_Z - 0.1),
     ...every(a + 1, b - 0.5, RIB_PITCH).map((x) => box(0.2, WALL_HEIGHT, 0.07, CONCRETE_RIB, x, WALL_HEIGHT / 2, NORTH_FACE_Z + 0.03)),
-    box(TUNNEL_REACH, 0.1, depth, SOOT, cx, WALL_HEIGHT + 0.03, NORTH_FACE_Z + depth / 2 - 0.2),
+    box(reach, 0.1, depth, SOOT, cx, WALL_HEIGHT + 0.03, NORTH_FACE_Z + depth / 2 - 0.2),
     ...every(a + 2, b - 1, 4).map((x) => box(0.3, 0.16, depth - 0.3, CONCRETE_RIB, x, WALL_HEIGHT - 0.1, NORTH_FACE_Z + depth / 2 - 0.2)),
     ...every(a + 2.5, b - 1, LAMP_PITCH).flatMap((x) => [...lamp(x, NORTH_FACE_Z + 0.08, 1), ...lamp(x + 1, SOUTH_FACE_Z - 0.26, -1)]),
     ...every(a + 9.5, b - 1, BLUE_LIGHT_PITCH).map((x) => ball(0.07, glow('#3b82f6'), x, 1.7, NORTH_FACE_Z + 0.08)),
@@ -111,10 +121,12 @@ function portal(x: number, inward: 1 | -1): THREE.Object3D[] {
 export function tunnelRun(): THREE.Object3D {
   const parts = [
     ...track(),
-    ...southWall(),
+    // Inside the station the two tracks are only divided by columns, so the far platform shows through.
+    ...southWall(TUNNEL.x0, WEST_MOUTH_X),
+    ...southWall(STATION.x1, TUNNEL.x1),
     ...bore(-1),
     ...bore(1),
-    ...portal(STATION.x0, 1),
+    ...portal(WEST_MOUTH_X, 1),
     ...portal(STATION.x1, -1),
     ...signal(STATION.x0 - 9, 1, 2),
     ...signal(STATION.x1 + 11, -1, 0),

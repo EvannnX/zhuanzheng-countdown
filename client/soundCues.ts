@@ -7,6 +7,8 @@ export interface Listener {
   /** Room time in seconds: vehicles and the metro are pure functions of it. */
   readonly time: number;
   readonly airborne: boolean;
+  /** 0..1 speed of the train you are riding; loops that are the sound of moving follow it. Absent means full speed. */
+  readonly motion?: number;
 }
 
 /**

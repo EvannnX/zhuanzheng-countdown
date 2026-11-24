@@ -1,5 +1,7 @@
 import { QUIZ, RECIPE_STAGES } from '../../shared/tasks.ts';
 import type { GameKind } from '../../shared/tasks.ts';
+import { noteSteer } from '../scene/steer.ts';
+import type { SteerDir } from '../scene/steer.ts';
 import { byId, h, setChildren } from './dom.ts';
 
 type Outcome<S> = S | 'win' | 'lose';
@@ -8,12 +10,15 @@ interface GameDef<S> {
   readonly title: string;
   readonly hint: string;
   readonly seconds: number;
+  /** Shown as a compact strip at the bottom of the screen, so the 3D view behind it stays visible. */
+  readonly docked?: boolean;
   init(): S;
   render(state: S, elapsed: number): HTMLElement[];
   onKey(state: S, code: string, elapsed: number): Outcome<S>;
 }
 
 const GIVE_UP = 'Backspace';
+const DOCKED_CLASS = 'docked';
 const TICK_MS = 40;
 const TIMING_SPEED = 0.9;
 const TIMING_HALF_ZONE = 0.09;
@@ -161,6 +166,7 @@ const TURNS = [
   { arrow: '→', text: '右转', keys: ['KeyD', 'ArrowRight'] },
 ] as const;
 const TURN_KEYS: readonly string[] = TURNS.flatMap((t) => t.keys);
+const STEER_DIRS: readonly SteerDir[] = [-1, 0, 1];
 const DRIVE_TURNS = 6;
 
 /** The away-day shuttle: follow the client's sat-nav; one wrong turn and the whole van takes the scenic route. */
@@ -168,6 +174,7 @@ const driveGame: GameDef<{ route: number[]; done: number }> = {
   title: '开外派班车',
   hint: '跟着导航按 A / W / D（或方向键）。按错一次 = 走错路，全车一起绕',
   seconds: 9,
+  docked: true,
   init: () => ({ route: Array.from({ length: DRIVE_TURNS }, () => Math.floor(Math.random() * TURNS.length)), done: 0 }),
   render: (s) => [
     h('div', 'quote', `导航：前方路口 ${TURNS[s.route[s.done]].arrow} ${TURNS[s.route[s.done]].text}`),
@@ -176,6 +183,8 @@ const driveGame: GameDef<{ route: number[]; done: number }> = {
   ],
   onKey: (s, code) => {
     if (!TURN_KEYS.includes(code)) return s;
+    // The wheel goes where the driver points it, right or wrong.
+    noteSteer(STEER_DIRS[TURNS.findIndex((t) => (t.keys as readonly string[]).includes(code))] ?? 0);
     if (!(TURNS[s.route[s.done]].keys as readonly string[]).includes(code)) return 'lose';
     return s.done + 1 >= s.route.length ? 'win' : { ...s, done: s.done + 1 };
   },
@@ -241,6 +250,7 @@ export function createMinigames(): Minigames {
         else render();
       }, TICK_MS);
       session = { title: title ?? def.title, def, state: def.init(), startedAt: performance.now(), timer, onDone };
+      root.classList.toggle(DOCKED_CLASS, def.docked === true);
       root.hidden = false;
       render();
     },

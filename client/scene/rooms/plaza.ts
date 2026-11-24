@@ -4,6 +4,7 @@ import { TOWER_DOOR, TOWER_FACADE_Z, TOWER_LOBBY, areaById } from '../../../shar
 import { towerGeometry } from '../exterior.ts';
 import { ball, box, cyl, glass, glow, group, rbox, shiny, textPlane, turn } from '../kit.ts';
 import { at, bin } from '../parts.ts';
+import { shuttleVan } from '../shuttle.ts';
 import { facade } from '../textures.ts';
 import type { Builder, RoomArt } from './types.ts';
 
@@ -20,6 +21,8 @@ const AVENUE_X1 = 590;
 const AVENUE_MID_Z = (AVENUE.z0 + AVENUE.z1) / 2;
 const AVENUE_DEPTH = AVENUE.z1 - AVENUE.z0;
 const LANE_LINES = [609, 612, 615];
+/** Zebra bars lie along the traffic (x) and are stepped over one by one on the way across (z). */
+const ZEBRA = { bar: 0.5, pitch: 1, inset: 0.2 } as const;
 const BUS_LANE_Z = 616.5;
 /** Height of the lobby storey: the tower proper starts above it. */
 const BASE_H = 3.4;
@@ -64,20 +67,6 @@ const planter: Builder = (w, d) => [
   ball(0.7, '#4fae66', 0.5, 2.7, 0.3),
 ];
 
-/** The away-day shuttle: a white van with the company stripe, waiting at the kerb. */
-const shuttleVan: Builder = (w, d) => {
-  const sign = turn(textPlane('外派班车 → 甲方仓库', 3, 0.4, { bg: '#ff7a2f', fg: '#ffffff' }), -Math.PI / 2);
-  sign.position.set(-w / 2 - 0.012, 1.25, 0);
-  return [
-    rbox(w, 1.9, d, shiny('#f1f5f9'), 0, 1.25, 0, 0.16),
-    box(w + 0.02, 0.3, d - 0.4, '#ff7a2f', 0, 0.85, 0),
-    box(w + 0.02, 0.6, d - 1.4, glass('#0f172a', 0.75), 0, 1.75, -0.3),
-    sign,
-    ...[-1, 1].flatMap((sx) => [-1, 1].map((sz) => turn(cyl(0.36, 0.36, 0.26, '#111827', sx * (w / 2 - 0.1), 0.36, sz * (d / 2 - 0.9), 14), 0, 0, Math.PI / 2))),
-    ...[-0.6, 0.6].map((x) => box(0.4, 0.16, 0.06, glow('#fff7d6'), x, 0.8, d / 2)),
-  ];
-};
-
 /** Glass cheek of the revolving-door drum. Solid, so nobody cuts the corner through the pane. */
 const doorJamb: Builder = (w, d) => [
   box(w, 2.5, d, glass('#bfe3f5', 0.35), 0, 1.25, 0),
@@ -94,7 +83,8 @@ function roadway(): THREE.Object3D[] {
       .filter((x) => x < CROSSWALK.x0 - 3 || x > CROSSWALK.x1 + 1)
       .map((x) => box(2.4, 0.004, 0.14, '#e5e7eb', x, 0.026, z)),
   );
-  const zebra = Array.from({ length: 7 }, (_, i) => box(0.48, 0.004, AVENUE_DEPTH - 0.5, '#f1f5f9', CROSSWALK.x0 + 0.3 + i * 0.9, 0.03, AVENUE_MID_Z));
+  const zebraWidth = CROSSWALK.x1 - CROSSWALK.x0 - ZEBRA.inset * 2;
+  const zebra = Array.from({ length: Math.floor(AVENUE_DEPTH / ZEBRA.pitch) }, (_, i) => box(zebraWidth, 0.004, ZEBRA.bar, '#f1f5f9', (CROSSWALK.x0 + CROSSWALK.x1) / 2, 0.03, AVENUE.z0 + ZEBRA.pitch / 2 + i * ZEBRA.pitch));
   const kerb = (z: number): THREE.Object3D[] => [
     box(CROSSWALK.x0 - AVENUE_X0, 0.12, 0.26, GRANITE, (CROSSWALK.x0 + AVENUE_X0) / 2, 0.06, z),
     box(AVENUE_X1 - CROSSWALK.x1, 0.12, 0.26, GRANITE, (CROSSWALK.x1 + AVENUE_X1) / 2, 0.06, z),

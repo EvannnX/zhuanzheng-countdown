@@ -78,6 +78,8 @@ export interface Player {
   readonly liftDown: boolean;
   /** The lobby turnstile has accepted today's badge swipe. */
   readonly badged: boolean;
+  /** Room clock of the last swipe the turnstile refused (0: none today), so everyone sees it flash red. */
+  readonly badgeDeniedAt: number;
   /** Holding today's dispatch slip (away days). */
   readonly hasSlip: boolean;
   /** Punctuality has been settled for today. */
@@ -215,7 +217,7 @@ export const roll = (s: GameState): [number, GameState] => {
 };
 
 /** Nothing ridden, swiped or collected yet: how every intern starts a morning. */
-export const FRESH_TRIP = { rideStartsAt: 0, rideEndsAt: 0, seat: null, cohort: null, rideTalks: 0, liftDown: false, badged: false, hasSlip: false, clockedIn: false } as const;
+export const FRESH_TRIP = { rideStartsAt: 0, rideEndsAt: 0, seat: null, cohort: null, rideTalks: 0, liftDown: false, badged: false, badgeDeniedAt: 0, hasSlip: false, clockedIn: false } as const;
 
 /** Reset the per-game stats, keeping identity and seat. */
 export function resetStats(p: Player, time: number): Player {

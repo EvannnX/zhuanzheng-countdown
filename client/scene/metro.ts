@@ -8,7 +8,7 @@ import { TRACK_Z, TUNNEL } from './rooms/tunnel.ts';
 
 const CAR_INDICES = [-2, -1, 0, 1, 2];
 /** The middle door is the middle of the train; cars are one door spacing long so every door sits mid-car. */
-const TRAIN_X = TRAIN_DOOR_XS[1];
+const TRAIN_X = TRAIN_DOOR_XS[Math.floor(TRAIN_DOOR_XS.length / 2)];
 const CAR_PITCH = TRAIN_DOOR_XS[1] - TRAIN_DOOR_XS[0];
 /** Seconds the leaves take to slide, inside the window in which the doors count as open. */
 const DOOR_SECONDS = 0.7;

@@ -6,11 +6,9 @@ import type { RoomArt } from './types.ts';
 
 const STEEL = '#c5cad0';
 const BRUSHED = '#9aa1a8';
-const DARK = '#1f2937';
 /** Underside of the car's dropped ceiling. */
 export const CAR_CEILING = 2.6;
 export const CAR_DOOR = { width: 1.2, height: 2.1 } as const;
-const HALL_DEPTH = 1.9;
 const FLOORS = 12;
 
 /** Every button is lit: somebody pressed them all. */
@@ -19,7 +17,7 @@ function buttonPanel(x: number, z: number): THREE.Object3D[] {
   return [rbox(0.26, 0.9, 0.03, shiny(BRUSHED), x, 1.2, z, 0.01), ...buttons, box(0.14, 0.06, 0.012, glow('#ef4444'), x, 0.84, z + 0.018)];
 }
 
-/** One car: brushed-steel box with a mirror, handrail and adverts; outside the doors a dim landing. */
+/** One car: brushed-steel box with a mirror, handrail and adverts. The landings outside the doors are in liftLandings. */
 function car(c: Rect): THREE.Object3D[] {
   const w = c.x1 - c.x0;
   const d = c.z1 - c.z0;
@@ -45,11 +43,6 @@ function car(c: Rect): THREE.Object3D[] {
     ...buttonPanel(c.x1 - jamb / 2, c.z0 + 0.09),
     ad,
     load,
-    // the landing outside: seen only when the doors open on the way
-    box(w + 0.6, 0.02, HALL_DEPTH, '#8b8f94', cx, 0.01, c.z0 - HALL_DEPTH / 2),
-    box(w + 0.6, 3, 0.1, '#2a2d33', cx, 1.5, c.z0 - HALL_DEPTH),
-    ...[cx - w / 2 - 0.3, cx + w / 2 + 0.3].map((x) => box(0.1, 3, HALL_DEPTH, '#2a2d33', x, 1.5, c.z0 - HALL_DEPTH / 2)),
-    box(w + 0.6, 0.1, HALL_DEPTH, DARK, cx, 2.75, c.z0 - HALL_DEPTH / 2),
   ];
 }
 

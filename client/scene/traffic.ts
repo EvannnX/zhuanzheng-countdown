@@ -17,7 +17,8 @@ const RIDE_X0 = 396;
 function model(lane: Lane, k: number): THREE.Group {
   const seed = k * 3 + lane.z;
   const body = lane.kind === 'bus' ? makeBus() : lane.kind === 'forklift' ? makeForklift(k + Math.floor(lane.z)) : makeCar(pick(CAR_COLORS, seed), seed);
-  body.rotation.y = lane.dir === 1 ? 0 : Math.PI;
+  // Set all three angles: a clone of a model that was turned round comes back as (π, 0, π), not (0, π, 0).
+  body.rotation.set(0, lane.dir === 1 ? 0 : Math.PI, 0);
   return body;
 }
 

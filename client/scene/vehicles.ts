@@ -122,7 +122,8 @@ export function stamped(key: string, make: () => THREE.Object3D[]): THREE.Group 
   if (hit) return hit.clone();
   const made = fuse(make());
   builds.set(key, made);
-  return made;
+  // The master is never handed out, so nobody can turn or move the stamp itself.
+  return made.clone();
 }
 
 export const makeCar = (color: string, seed: number): THREE.Group => {

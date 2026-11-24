@@ -1,11 +1,14 @@
 import * as THREE from 'three';
-import { TRAIN_DOOR_XS, WALL_HEIGHT } from '../../../shared/world.ts';
+import { CONCOURSE_END_X, TRAIN_DOOR_XS, WALL_HEIGHT, areaById } from '../../../shared/world.ts';
 import { STAFF_LOOKS, makeCharacter } from '../characters.ts';
 import { ball, box, cyl, glass, glow, group, rbox, shiny, textPlane, turn } from '../kit.ts';
 import { DARK, STEEL, at, bin } from '../parts.ts';
 import { hang, poster } from '../shell.ts';
 import { ceramic } from '../textures.ts';
-import { tunnelRun } from './tunnel.ts';
+import { concourse, serviceGate } from './subwayConcourse.ts';
+import { farSide } from './subwayFar.ts';
+import { streetStairs } from './subwayStairs.ts';
+import { every, tunnelRun } from './tunnel.ts';
 import type { Builder, RoomArt } from './types.ts';
 
 const IRON = '#1f5c4a';
@@ -17,13 +20,16 @@ const MOSAIC = '#1f4f8f';
 const GOLD = '#c8a24a';
 const LINE_7 = '#b933ad';
 const LINE_G = '#6cbe45';
-const PLATFORM = { x0: 200, x1: 228, z0: 600, edge: 606, z1: 610 };
+const STATION = areaById('subway');
+const PLATFORM = { x0: STATION.x0, x1: STATION.x1, z0: 600, edge: 606, z1: 610 };
 const MID_X = (PLATFORM.x0 + PLATFORM.x1) / 2;
 const LENGTH = PLATFORM.x1 - PLATFORM.x0;
 const TILE_METRES = 0.8;
+const EDGE_FROM_X = CONCOURSE_END_X + 0.25;
 
 /** Cool fluorescent pools along the platform; the lighting rig adds a point light at each. */
-export const SUBWAY_LIGHTS: readonly { x: number; z: number }[] = [{ x: 205, z: 603 }, { x: 214, z: 603.4 }, { x: 223, z: 603 }];
+const LIGHT_PITCH = 14;
+export const SUBWAY_LIGHTS: readonly { x: number; z: number }[] = every(STATION.x0 + 6, STATION.x1 - 4, LIGHT_PITCH).map((x) => ({ x, z: 603.2 }));
 
 /** A round route bullet with its letter, facing +z. */
 function bullet(letter: string, color: string, r: number): THREE.Group {
@@ -171,24 +177,21 @@ function tiledWalls(): THREE.Object3D[] {
   const tablet = (x: number): THREE.Mesh => hang(textPlane('鲸 跃 大 厦', 2.4, 0.5, { bg: MOSAIC, fg: '#ffffff', border: GOLD }), 'n', PLATFORM.z0, x, 1.8, 0.125);
   return [
     wall(LENGTH - 0.2, MID_X, PLATFORM.z0 + 0.112, 0),
-    wall(depth, PLATFORM.x0 + 0.112, PLATFORM.z0 + depth / 2, Math.PI / 2),
     wall(depth, PLATFORM.x1 - 0.112, PLATFORM.z0 + depth / 2, -Math.PI / 2),
     ...band(2.42, 0.2, MOSAIC),
     ...band(2.54, 0.03, GOLD),
     ...band(2.3, 0.03, GOLD),
-    tablet(210),
-    tablet(218),
-    tablet(226),
+    ...every(PLATFORM.x0 + 10, PLATFORM.x1 - 2, 8).map(tablet),
   ];
 }
 
 function ceilingWorks(): THREE.Object3D[] {
   const tube = (x: number, z: number): THREE.Object3D[] => [box(1.5, 0.05, 0.18, '#d4d4d8', x, WALL_HEIGHT - 0.2, z), box(1.4, 0.03, 0.06, glow('#f4fbe8'), x, WALL_HEIGHT - 0.24, z), box(0.02, 0.16, 0.02, DARK, x - 0.6, WALL_HEIGHT - 0.1, z), box(0.02, 0.16, 0.02, DARK, x + 0.6, WALL_HEIGHT - 0.1, z)];
   return [
-    ...Array.from({ length: 9 }, (_, i) => box(0.3, 0.26, PLATFORM.z1 - PLATFORM.z0, '#2b2e33', 201.5 + i * 3.1, WALL_HEIGHT - 0.14, (PLATFORM.z0 + PLATFORM.z1) / 2)),
+    ...every(PLATFORM.x0 + 1.5, PLATFORM.x1 - 1, 3.1).map((x) => box(0.3, 0.26, PLATFORM.z1 - PLATFORM.z0, '#2b2e33', x, WALL_HEIGHT - 0.14, (PLATFORM.z0 + PLATFORM.z1) / 2)),
     ...[601, 601.25, 604.2].map((z, i) => turn(cyl(0.035 + (i % 2) * 0.02, 0.035 + (i % 2) * 0.02, LENGTH - 0.3, i === 2 ? '#7c2d12' : '#52565c', MID_X, WALL_HEIGHT - 0.34, z, 8), 0, 0, Math.PI / 2)),
-    ...Array.from({ length: 8 }, (_, i) => tube(202 + i * 3.4, 605)).flat(),
-    ...Array.from({ length: 5 }, (_, i) => tube(203.5 + i * 5.2, 602.4)).flat(),
+    ...every(PLATFORM.x0 + 2, PLATFORM.x1 - 1, 3.4).flatMap((x) => tube(x, 605)),
+    ...every(PLATFORM.x0 + 3.5, PLATFORM.x1 - 1, 5.2).flatMap((x) => tube(x, 602.4)),
   ];
 }
 
@@ -197,18 +200,19 @@ function trackBed(): THREE.Object3D[] {
   return [
     box(LENGTH, 0.03, 0.34, '#050506', MID_X, 0.02, PLATFORM.edge + 0.17),
     // the track itself, the far wall and the tunnel either side come from tunnelRun()
-    ...[204, 216].map((x) => ball(0.06, glow('#3b82f6'), x, 1.6, 609.76)),
-    ball(0.06, glow('#ef4444'), 226, 2.1, 609.76),
     box(1.2, 0.006, 0.8, shiny('#1f2937'), 219, 0.025, 606.8),
     rat,
   ];
 }
 
+/** The warning strip only runs where the platform is open to the track, east of the concourse wall. */
 function platformEdge(): THREE.Object3D[] {
+  const length = PLATFORM.x1 - 0.1 - EDGE_FROM_X;
+  const mid = EDGE_FROM_X + length / 2;
   return [
-    box(LENGTH - 0.2, 0.012, 0.6, '#f2c230', MID_X, 0.007, 605.5),
-    ...[605.3, 605.42, 605.54, 605.66].map((z) => box(LENGTH - 0.2, 0.016, 0.03, '#d4a514', MID_X, 0.009, z)),
-    box(LENGTH - 0.2, 0.012, 0.14, '#f8fafc', MID_X, 0.007, 605.9),
+    box(length, 0.012, 0.6, '#f2c230', mid, 0.007, 605.5),
+    ...[605.3, 605.42, 605.54, 605.66].map((z) => box(length, 0.016, 0.03, '#d4a514', mid, 0.009, z)),
+    box(length, 0.012, 0.14, '#f8fafc', mid, 0.007, 605.9),
     ...TRAIN_DOOR_XS.flatMap((x) => [-0.9, 0.9].map((o) => box(0.08, 0.012, 1, '#f8fafc', x + o, 0.008, 604.7))),
   ];
 }
@@ -222,6 +226,13 @@ function overhead(x: number, z: number, text: string, bullets: readonly [string,
   };
   return group(x, 0, z, box(3.7, 0.46, 0.06, SIGN_BLACK, 0, 2.5, 0), box(3.7, 0.03, 0.07, '#f8fafc', 0, 2.745, 0), side(false), side(true), ...[-1.6, 1.6].map((o) => box(0.03, 0.3, 0.03, DARK, o, 2.88, 0)));
 }
+
+const MORE_ADS: readonly { text: string; bg: string; fg: string }[] = [
+  { text: '996 是福报\n（广告位\n招租）', bg: '#0f766e', fg: '#ffffff' },
+  { text: '转正培训班\n包教不包过', bg: '#7c2d12', fg: '#fde68a' },
+  { text: '咖啡买一送一\n仅限\n凌晨三点', bg: '#fef3c7', fg: '#111111' },
+  { text: '本站电梯\n维修中\n自 2019 年', bg: '#1f2937', fg: '#fbbf24' },
+];
 
 function signage(): THREE.Object3D[] {
   const exit = turn(textPlane('← 出口 EXIT', 1.5, 0.34, { bg: '#b91c1c', fg: '#ffffff' }), Math.PI / 2);
@@ -244,6 +255,8 @@ function signage(): THREE.Object3D[] {
     ...ad('租房找我\n押一付三\n离地铁\n步行 40 分钟', 214, '#dc2626', '#fff7d6'),
     ...ad('周末施工\n本线不停\n本站\n班照上', 222, '#fde047', '#111111'),
     ...poster('看到摸鱼 立刻举报\nIf you see something, say something', 2.6, 0.5, { bg: '#111214', fg: '#fbbf24' }, 'e', PLATFORM.x1, 603, 1.6),
+    ...every(232, PLATFORM.x1 - 8, 12).map((x, i) => overhead(x, 604.2, i % 2 === 0 ? '鲸跃大厦方向 Downtown' : '先下后上 · 挤不上等下班', [['7', LINE_7], ['G', LINE_G]])),
+    ...every(230, PLATFORM.x1 - 4, 8).flatMap((x, i) => ad(MORE_ADS[i % MORE_ADS.length].text, x, MORE_ADS[i % MORE_ADS.length].bg, MORE_ADS[i % MORE_ADS.length].fg)),
     ...poster('禁止进入隧道\nDO NOT ENTER', 0.9, 0.4, { bg: '#b91c1c', fg: '#ffffff' }, 'e', PLATFORM.x1, 605.2, 1.9),
   ];
 }
@@ -253,14 +266,17 @@ function subwayDecor(): THREE.Object3D[] {
     ...tiledWalls(),
     ...ceilingWorks(),
     tunnelRun(),
+    farSide(),
+    ...concourse(),
+    ...streetStairs(),
     ...trackBed(),
     ...platformEdge(),
     ...signage(),
-    ...[212.4, 224.6].map((x) => at(x, 600.5, 0, bin('#1f3d2b'))),
+    ...every(212.4, PLATFORM.x1 - 3, 12.2).map((x) => at(x, 600.5, 0, bin('#1f3d2b'))),
     at(224.8, 601.2, 0.3, box(0.5, 0.004, 0.7, '#e7e5e4', 0, 0.006, 0)),
     at(207.6, 604.6, -0.4, box(0.3, 0.004, 0.42, '#d6d3d1', 0, 0.006, 0)),
     at(216.2, 601, 0, cyl(0.035, 0.035, 0.12, shiny('#dc2626'), 0, 0.04, 0, 8).rotateZ(Math.PI / 2)),
   ];
 }
 
-export const subway: RoomArt = { builders: { pillar, platformBench, turnstile, tokenBooth, fareMachine, subwayEntrance }, decor: subwayDecor };
+export const subway: RoomArt = { builders: { pillar, platformBench, turnstile, tokenBooth, fareMachine, serviceGate, subwayEntrance }, decor: subwayDecor };

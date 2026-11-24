@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Cue } from './scene/cast.ts';
+import { tr } from './i18n.ts';
 import { byId } from './ui/dom.ts';
 
 export type Point = readonly [number, number, number];
@@ -40,7 +41,7 @@ export function createCutscene(direct: (cues: readonly Cue[] | null, t: number, 
   let run: { shots: readonly Shot[]; index: number; clock: number; onDone: () => void } | null = null;
 
   const showShot = (shot: Shot): void => {
-    caption.textContent = shot.text;
+    caption.textContent = tr(shot.text);
     // Restart the caption's entrance animation.
     caption.classList.remove('in');
     void caption.offsetWidth;

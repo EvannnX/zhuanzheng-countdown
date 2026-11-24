@@ -49,6 +49,10 @@ export interface PlayerView {
   readonly fired: boolean;
   readonly carrying: ItemKind | null;
   readonly status: PlayerStatus;
+  /** The lobby turnstile has let this intern through today: its flaps open for them. */
+  readonly badged: boolean;
+  /** Room clock of the last swipe the turnstile refused (0: none today). */
+  readonly badgeDeniedAt: number;
 }
 
 export interface NpcView {
@@ -99,6 +103,8 @@ export interface YouView {
   readonly seated: boolean;
   /** The train, lift or van you are in has set off. */
   readonly rolling: boolean;
+  /** Seconds until the train or lift you stand in shuts its doors and leaves; 0 once it has, or when you are in neither. */
+  readonly departIn: number;
   /** Punctuality is settled: the morning countdown no longer applies. */
   readonly clockedIn: boolean;
   readonly spawn: { readonly seq: number; readonly x: number; readonly z: number; readonly yaw: number };

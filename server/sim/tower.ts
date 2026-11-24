@@ -49,7 +49,7 @@ export function towerOptions(s: GameState, p: Player, st: Station): Option[] {
 
 function swipe(s: GameState, pid: string): GameState {
   const [chance, rolled] = roll(s);
-  if (chance < BADGE_FAIL_CHANCE) return say(rolled, pid, '工牌没反应，再刷一次', 'bad');
+  if (chance < BADGE_FAIL_CHANCE) return say(patchPlayer(rolled, pid, { badgeDeniedAt: rolled.time }), pid, '工牌没反应，再刷一次', 'bad');
   return say(patchPlayer(rolled, pid, { badged: true }), pid, '滴——闸机开了。去等电梯', 'good');
 }
 
