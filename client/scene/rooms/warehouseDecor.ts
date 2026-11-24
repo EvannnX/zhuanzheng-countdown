@@ -136,7 +136,7 @@ function kit(): THREE.Object3D[] {
 function signage(): THREE.Object3D[] {
   return [
     ...BAY_XS.map((x, i) => hang(textPlane(`${'ABC'[i]} 区`, 1.6, 0.8, { bg: '#111827', fg: HAZARD }), 's', AREA.z1, x, 2.05)),
-    ...poster('安全生产 人人有责\n叉车不长眼', 3, 1, { bg: '#fde047', fg: '#111111', border: '#111111' }, 'w', AREA.x0, 608.5, 1.5),
+    ...poster('安全生产 人人有责\n叉车不长眼', 3, 1, { bg: '#fde047', fg: '#111111', border: '#111111' }, 'n', AREA.z0, 329.6, 1.5),
     ...poster('甲方是上帝\n上帝爱改需求', 2.4, 0.9, { bg: '#dc2626', fg: '#fff7d6' }, 'e', AREA.x1, 608.5, 1.9),
     ...[AREA.z0, AREA.z1].map((z) => hang(extinguisher(), z === AREA.z0 ? 'n' : 's', z, 315, 0.5, 0.1)),
     ...[610, 618].map((z) => hang(exitSign(), 'w', AREA.x0, z - 1.6, 2.6, 0.1)),

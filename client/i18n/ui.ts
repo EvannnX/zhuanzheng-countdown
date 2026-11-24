@@ -46,6 +46,10 @@ export const UI: Dictionary = {
   '入职大厅': 'Onboarding',
   '等待开局': 'Waiting to start',
   '入职培训': 'Orientation',
+  '下一天开始': 'Next day in',
+  '距 9:00 打卡': 'Clock-in at 9:00 in',
+  '已经迟到': 'You are late',
+  '距下班': 'Day ends in',
   '实习期结束': 'Internship over',
   '下班结算': 'Clock-out tally',
   '下班': 'Clock-out',
@@ -61,6 +65,9 @@ export const UI: Dictionary = {
   '今日待办': "Today's to-dos",
   '大家一起完成': 'a team effort',
   '🕶️ 王总的监工': "🕶️ Director Wang's enforcer",
+  '去公司上岗监工': 'Report to the office as enforcer',
+  '和大家走同一条路去公司。监工不算迟到，也拿不到 KPI。': 'Take the same route to the office as everyone else. An enforcer is never late, and never earns KPI.',
+  '监工不用洗漱，也不算迟到。直接出门': 'An enforcer need not wash up and is never late. Just head out',
   '你被劝退后让王总返聘成了监工，拿不到 KPI 了。走到摸鱼的同事面前按 R 抓现行（给他一次警告），也可以弄坏打印机，或者按 Q 把王总叫过来。':
     'You were fired, then rehired by Director Wang as his enforcer. No more KPI for you. Walk up to a slacking colleague and press R to catch them (one strike), break the printer, or press Q to summon the director.',
   // banner

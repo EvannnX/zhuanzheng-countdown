@@ -7,6 +7,7 @@ import {
   MAX_ENERGY,
   MAX_MOVE_SPEED,
   MOVE_SLACK_METERS,
+  RECRUIT_FILM_SECONDS,
   SLACK_RATE,
   SUMMARY_SECONDS,
   INTRO_SECONDS,
@@ -16,8 +17,9 @@ import {
 import { clamp, dist } from '../../shared/geometry.ts';
 import type { Site } from '../../shared/tasks.ts';
 import type { Command, RankRow } from '../../shared/protocol.ts';
-import { deskSpawn, homeSpawn, warehouseSpawn } from '../../shared/world.ts';
-import { buy, cancelBusy, finishMinigame, startAct, tickHolds } from './acts.ts';
+import { homeSpawn } from '../../shared/world.ts';
+import { balanceCrate, buy, cancelBusy, finishMinigame, startAct, tickHolds } from './acts.ts';
+import { driveInput } from './van.ts';
 import { okrGoal, settleGoal } from './teamwork.ts';
 import { newTaskTitles } from './tasks.ts';
 import { tickRestroom } from './restroom.ts';
@@ -26,7 +28,7 @@ import { tickDetection, tickPrinterBlame } from './detection.ts';
 import { scheduleEvents, tickEvents } from './events.ts';
 import { tickNpcs } from './npc.ts';
 import { settleRanking, tickTraps } from './rivalry.ts';
-import { FRESH_TRIP, activePlayers, freshNpcs, patchPlayer, playerList, resetStats, say } from './state.ts';
+import { FRESH_TRIP, activePlayers, closeEarly, freshNpcs, isWipedOut, patchPlayer, playerList, resetStats, say } from './state.ts';
 import type { GameState, Player } from './state.ts';
 
 const mapPlayers = (s: GameState, fn: (p: Player) => Player): GameState => ({
@@ -37,50 +39,64 @@ const mapPlayers = (s: GameState, fn: (p: Player) => Player): GameState => ({
 /** Days 2 and 4 are spent on loan to the client's warehouse. */
 const SITES: readonly Site[] = ['office', 'warehouse', 'office', 'warehouse', 'office'];
 
+/** Everyone, supervisors included, wakes up in the shared flat with a clean slate. */
+const wakeUp = (p: Player, time: number, day: number): Player => ({
+  ...p,
+  ...homeSpawn(p.deskIndex),
+  movedAt: time,
+  spawnSeq: p.spawnSeq + 1,
+  energy: HOME_ENERGY,
+  // Supervisors set out from the shared flat like everyone else.
+  stage: 'home' as const,
+  washed: false,
+  dressed: false,
+  ate: false,
+  pancake: false,
+  airborne: false,
+  dayStartKpi: p.kpi,
+  ...FRESH_TRIP,
+  safeUntil: 0,
+  shoveReadyAt: 0,
+  // Everyone finds one free banana peel in the bin each morning.
+  bananas: Math.min(MAX_BANANAS, p.bananas + 1),
+  warnings: p.fired ? p.warnings : Math.max(0, p.warnings - (day > 1 ? 1 : 0)),
+  carrying: null,
+  busy: null,
+  tasks: [],
+  exposure: 0,
+  immuneUntil: 0,
+});
+
+/** Whoever was sacked yesterday is introduced as a supervisor this morning, in seat order. */
+const recruitsOf = (s: GameState, day: number): string[] =>
+  playerList(s)
+    .filter((p) => p.fired && p.firedDay > 0 && p.firedDay === day - 1)
+    .sort((a, b) => a.deskIndex - b.deskIndex)
+    .map((p) => p.id);
+
 export function startDay(s: GameState, day: number): GameState {
   const site = SITES[(day - 1) % SITES.length];
-  const headcount = playerList(s).length;
-  const fresh = mapPlayers(s, (p) => ({
-    ...p,
-    ...homeSpawn(p.deskIndex),
-    movedAt: s.time,
-    spawnSeq: p.spawnSeq + 1,
-    // Sacked interns skip the commute and wait at work as floor monitors.
-    ...(p.fired ? (site === 'office' ? deskSpawn(p.deskIndex) : warehouseSpawn(p.deskIndex)) : {}),
-    energy: HOME_ENERGY,
-    stage: p.fired ? ('work' as const) : ('home' as const),
-    washed: false,
-    dressed: false,
-    ate: false,
-    pancake: false,
-    airborne: false,
-    dayStartKpi: p.kpi,
-    ...FRESH_TRIP,
-    safeUntil: 0,
-    shoveReadyAt: 0,
-    // Everyone finds one free banana peel in the bin each morning.
-    bananas: Math.min(MAX_BANANAS, p.bananas + 1),
-    warnings: p.fired ? p.warnings : Math.max(0, p.warnings - (day > 1 ? 1 : 0)),
-    carrying: null,
-    busy: null,
-    tasks: [],
-    exposure: 0,
-    immuneUntil: 0,
-  }));
+  // Supervisors neither eat breakfast nor count towards the team's goal.
+  const headcount = activePlayers(s).length;
+  const recruits = recruitsOf(s, day);
+  // The recruitment film plays before the alarm: nobody loses commute time to it.
+  const startsAt = s.time + (recruits.length > 0 ? RECRUIT_FILM_SECONDS : 0);
+  const fresh = mapPlayers(s, (p) => wakeUp(p, s.time, day));
   const base: GameState = {
     ...fresh,
     phase: 'day',
     day,
-    phaseEndsAt: s.time + DAY_SECONDS,
+    phaseEndsAt: startsAt + DAY_SECONDS,
     npcs: freshNpcs(site),
     printer: { broken: false, culpritId: null },
     site,
-    dayStartedAt: s.time,
+    dayStartedAt: startsAt,
+    recruits,
     breakfastLeft: breakfastPortions(headcount),
     arrivals: 0,
     traps: [],
     vans: [],
-    okr: { done: 0, goal: okrGoal(day, activePlayers(s).length) },
+    okr: { done: 0, goal: okrGoal(day, headcount) },
   };
   const scheduled = scheduleEvents(base, s.time);
   const where = '回公司上班';
@@ -126,6 +142,8 @@ export function step(s0: GameState, dt: number): GameState {
   if (s.phase === 'intro') return s.time >= s.phaseEndsAt ? startDay(s, 1) : s;
   if (s.phase === 'summary') return s.time >= s.phaseEndsAt ? startDay(s, s.day + 1) : s;
   if (s.phase !== 'day') return s;
+  // The last intern walked out of the room: nobody is left for the supervisors to watch.
+  if (isWipedOut(s)) return closeEarly(s);
   if (s.time >= s.phaseEndsAt) return endDay(s);
   const stages = [
     (x: GameState) => tickEnergy(x, dt),
@@ -139,7 +157,8 @@ export function step(s0: GameState, dt: number): GameState {
     tickPrinterBlame,
     tickEvents,
   ];
-  const next = stages.reduce((acc, stage) => stage(acc), s);
+  const announced = s.recruits.length > 0 && s.time >= s.dayStartedAt ? { ...s, recruits: [] } : s;
+  const next = stages.reduce((acc, stage) => stage(acc), announced);
   const winner = activePlayers(next).find((p) => p.kpi - p.dayStartKpi >= DAY_KPI_TARGET);
   return winner ? endDay(say(next, 'all', `${winner.name} 今天第一个做满 ${DAY_KPI_TARGET} KPI，全员下班！`, 'alert')) : next;
 }
@@ -164,6 +183,10 @@ export function applyCommand(s: GameState, pid: string, cmd: Command): GameState
       return cancelBusy(s, pid);
     case 'mg':
       return finishMinigame(s, pid, cmd.ok);
+    case 'drv':
+      return driveInput(s, pid, cmd);
+    case 'bal':
+      return balanceCrate(s, pid, cmd.dir);
     case 'buy':
       return buy(s, pid, cmd.item);
     case 'start': {
@@ -175,7 +198,7 @@ export function applyCommand(s: GameState, pid: string, cmd: Command): GameState
     }
     case 'restart': {
       if (pid !== s.hostId || s.phase !== 'final') return s;
-      return { ...mapPlayers(s, (p) => resetStats(p, s.time)), phase: 'lobby', day: 0, event: null };
+      return { ...mapPlayers(s, (p) => resetStats(p, s.time)), phase: 'lobby', day: 0, event: null, recruits: [] };
     }
     default:
       return s;

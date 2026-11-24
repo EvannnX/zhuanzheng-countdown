@@ -16,6 +16,9 @@ import { SIGHT_BLOCKERS, STATIONS } from '../../shared/world.ts';
 import type { Station } from '../../shared/world.ts';
 import { commuteOptions } from './commute.ts';
 import { canSee } from './travel.ts';
+import { carryPrompts, cratePrompts } from './carry.ts';
+import { vanPrompts } from './vanRoles.ts';
+import { INTERN_ONLY_ACTS } from './supervisor.ts';
 import { rivalryPrompts } from './rivalry.ts';
 import { activePlayers, ownDeskId } from './state.ts';
 import type { GameState, Player } from './state.ts';
@@ -136,10 +139,22 @@ function ghostPrompts(s: GameState, p: Player): Prompt[] {
   return out;
 }
 
+const STATION_KEYS: readonly PromptKey[] = ['E', 'F'];
+
+/** On the way in a supervisor only travels: no chores, no breakfast or seats to take from interns, no dirty tricks. */
+function supervisorCommute(s: GameState, p: Player): Prompt[] {
+  const st = nearestStation(p);
+  const travel = (st ? commuteOptions(s, p, st) : []).filter((o) => !INTERN_ONLY_ACTS.includes(o.act));
+  return travel.slice(0, STATION_KEYS.length).map((o, i) => ({ key: STATION_KEYS[i], ...o }));
+}
+
 /** Everything the player may do right now. Also the single source of truth for validation. */
 export function getPrompts(s: GameState, p: Player): Prompt[] {
   if (s.phase !== 'day' || p.busy) return [];
-  if (p.fired) return ghostPrompts(s, p);
+  // Belted into the shuttle, or with both hands on a crate, only that seat's or that grip's actions exist.
+  const special = vanPrompts(s, p) ?? carryPrompts(s, p);
+  if (special) return special;
+  if (p.fired) return p.stage === 'work' ? ghostPrompts(s, p) : supervisorCommute(s, p);
 
   const stationKeys: PromptKey[] = ['E', 'F'];
   const st = nearestStation(p);
@@ -153,6 +168,7 @@ export function getPrompts(s: GameState, p: Player): Prompt[] {
   if (p.stage !== 'lift' && p.stage !== 'van') out.push(...rivalryPrompts(s, p));
   // Before clocking in there is nobody to report, rob or hide from.
   if (p.stage !== 'work') return out;
+  out.push(...cratePrompts(s, p, out.map((o) => o.key)));
 
   const cleaner = s.npcs.find((n) => n.id === 'cleaner');
   if (cleaner && p.carrying?.kind === 'snack' && dist(cleaner, p) <= BRIBE_RANGE && fFree()) {

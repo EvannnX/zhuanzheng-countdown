@@ -10,6 +10,8 @@ export const TOASTS: Dictionary = {
   '举报不实': 'False report',
   '举报成功': 'Report upheld',
   '抓到了！王总很满意': 'Caught! Director Wang is pleased',
+  '监工到岗。盯紧他们：R 抓摸鱼，Q 叫王总': 'Enforcer on duty. Watch them closely: R to catch a slacker, Q to call Director Wang',
+  '实习生一个不剩，实习期提前结束': 'Not a single intern is left. The internship ends early',
   '有人匿名举报，王总监正在赶往现场': 'Anonymous tip received. Director Wang is on his way',
   '服务器恢复了，大家继续搬砖': 'The server is back. Back to the grind, everyone',
   '绩效表改好了': 'Performance sheet edited',

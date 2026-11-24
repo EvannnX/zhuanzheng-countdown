@@ -13,7 +13,11 @@ import type { ActKind, BusyView, PlayerStatus, PlayerView, Snapshot, TaskView, Y
 import { taskDef } from '../../shared/tasks.ts';
 import { stationById } from '../../shared/world.ts';
 import { morningTasks } from './morning.ts';
+import { supervisorTasks } from './supervisor.ts';
+import { rideOf } from './subway.ts';
 import { canSee } from './travel.ts';
+import { carryOf, carrySpeed, carryTasks, carryView, crateViews } from './carry.ts';
+import { vanView } from './vanRoles.ts';
 import { getPrompts } from './prompts.ts';
 import { activePlayers, ownDeskId, playerList } from './state.ts';
 import type { GameState, Player } from './state.ts';
@@ -39,6 +43,7 @@ const HOLD_LABELS: Partial<Record<ActKind, string>> = {
   assist: '一起抬…',
   badge: '刷工牌…',
   slip: '签收外派单…',
+  unload: '等同事来搭把手…（走开取消）',
 };
 
 function dayGoal(s: GameState): Snapshot['dayGoal'] {
@@ -71,7 +76,7 @@ const playerView = (s: GameState, p: Player): PlayerView => ({
   warnings: p.warnings,
   fired: p.fired,
   carrying: p.carrying?.kind ?? null,
-  status: statusOf(p),
+  status: carryOf(s, p.id) ? 'work' : statusOf(p),
   badged: p.badged,
   badgeDeniedAt: p.badgeDeniedAt,
 });
@@ -109,28 +114,33 @@ const youView = (s: GameState, p: Player): YouView => ({
   id: p.id,
   energy: Math.round(p.energy),
   exposure: clamp(p.exposure / EXPOSE_SECONDS, 0, 1),
-  tasks: p.stage === 'work' ? taskViews(p) : morningTasks(s, p),
+  tasks: p.stage === 'work' ? [...carryTasks(s, p), ...taskViews(p)] : p.fired ? supervisorTasks(morningTasks(s, p)) : morningTasks(s, p),
   prompts: getPrompts(s, p),
   busy: busyView(s, p),
   fakeScreens: p.fakeScreens,
   hasSlippers: p.slippersDay === s.day && s.day > 0,
   bananas: p.bananas,
   hasIntel: s.time < p.intelUntil,
-  speedFactor: speedFactor(s, p),
+  speedFactor: speedFactor(s, p) * carrySpeed(s, p),
   deskId: ownDeskId(p),
   stage: p.stage,
   chased: s.npcs.some((n) => n.chase?.targetId === p.id),
   seated: p.seat !== null,
   rolling: isRolling(s, p),
-  departIn: p.stage === 'train' || p.stage === 'lift' ? Math.max(0, p.rideStartsAt - s.time) : 0,
+  departIn: p.stage === 'train' ? rideOf(s, p).closesIn : p.stage === 'lift' ? Math.max(0, p.rideStartsAt - s.time) : 0,
+  metro: { stop: p.stop, dir: p.lineDir, run: p.trainRun },
   clockedIn: p.clockedIn,
   spawn: { seq: p.spawnSeq, x: p.x, z: p.z, yaw: p.yaw },
+  van: vanView(s, p),
+  carry: carryView(s, p),
 });
 
 /** Whether the vehicle the intern is riding has left yet. */
 function isRolling(s: GameState, p: Player): boolean {
   if (p.stage === 'van') return s.vans.some((v) => v.started && p.cohort === `van:${v.trip}`);
-  return (p.stage === 'train' || p.stage === 'lift') && s.time >= p.rideStartsAt;
+  // A train rolls whenever its doors are shut: it stops and starts again at every station.
+  if (p.stage === 'train') return !rideOf(s, p).doorsOpen;
+  return p.stage === 'lift' && s.time >= p.rideStartsAt;
 }
 
 const WAKE_UP = 8 * 60;
@@ -140,7 +150,7 @@ const WORK_MINUTES = 9 * 60;
 /** 8:00 at the alarm, 9:00 when work starts, 18:00 at the end of the day. */
 function clockMinutes(s: GameState): number {
   if (s.phase !== 'day') return WORK_START;
-  const elapsed = s.time - s.dayStartedAt;
+  const elapsed = Math.max(0, s.time - s.dayStartedAt);
   if (elapsed < COMMUTE_SECONDS) return WAKE_UP + (elapsed / COMMUTE_SECONDS) * (WORK_START - WAKE_UP);
   return WORK_START + clamp((elapsed - COMMUTE_SECONDS) / (DAY_SECONDS - COMMUTE_SECONDS), 0, 1) * WORK_MINUTES;
 }
@@ -158,7 +168,7 @@ export function buildSnapshots(s: GameState): Map<string, Snapshot> {
     dayProgress: s.phase === 'day' ? clamp(1 - timeLeft / DAY_SECONDS, 0, 1) : 0,
     time: s.time,
     clock: clockMinutes(s),
-    workIn: s.phase === 'day' ? Math.max(0, s.dayStartedAt + COMMUTE_SECONDS - s.time) : 0,
+    workIn: s.phase === 'day' ? clamp(s.dayStartedAt + COMMUTE_SECONDS - s.time, 0, COMMUTE_SECONDS) : 0,
     site: s.site,
     timeLeft,
     npcs: s.npcs.map((n) => ({ id: n.id, x: n.x, z: n.z, yaw: n.yaw })),
@@ -170,6 +180,8 @@ export function buildSnapshots(s: GameState): Map<string, Snapshot> {
     okr: s.okr,
     dayGoal: dayGoal(s),
     ranking: ranking(s),
+    recruits: s.phase === 'day' ? s.recruits : [],
+    crates: crateViews(s),
   };
   // Riders of other trains, lifts and vans are left out: they share coordinates but not a car.
   const visibleTo = (p: Player): PlayerView[] => playerList(s).filter((o) => canSee(p, o)).map((o) => playerView(s, o));

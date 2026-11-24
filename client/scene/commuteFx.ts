@@ -11,7 +11,8 @@ import type { GateWalker } from '../../shared/gates.ts';
 import { RIDER_LOOK, liftBankFx, slidingDoor } from './liftCar.ts';
 import { carLandings } from './liftLandings.ts';
 import { CAR_DOOR } from './rooms/elevator.ts';
-import { makeVanRoad } from './vanRoad.ts';
+import type { VanView } from '../../shared/protocol.ts';
+import { makeVanDrive } from './vanDrive.ts';
 
 const DOOR_SPIN = 0.7;
 const YELLOW_SECONDS = 2;
@@ -23,8 +24,10 @@ const DIGITS = { bg: '#050505', fg: '#fb923c' };
 
 export interface CommuteFx {
   readonly root: THREE.Group;
-  /** `t` is the shared room clock; `rolling` says whether the vehicle you sit in is on the move. */
-  update(t: number, place: AreaId, rolling: boolean, walkers?: readonly GateWalker[]): void;
+  /** `t` is the shared room clock; `van` is the shuttle you ride, as the server reports it (null when you are not on the road). */
+  update(t: number, place: AreaId, van: VanView | null, walkers?: readonly GateWalker[]): void;
+  /** How far the shuttle is leaning in its corner, for the camera. */
+  vanLean(): number;
 }
 
 /** A floor indicator: one plane whose face is swapped between pre-drawn numbers. */
@@ -158,13 +161,14 @@ export function makeCommuteFx(): CommuteFx {
   const plaza = plazaFx();
   const bank = bankFx();
   const cars = carsFx();
-  const shuttle = makeVanRoad();
+  const shuttle = makeVanDrive();
   const office = officeFx();
   const gates = gateFx();
   const plazaRoot = group(0, 0, 0, plaza.root, bank.root, gates.root);
   return {
     root: group(0, 0, 0, plazaRoot, cars.root, shuttle.root, office.root),
-    update(t, place, rolling, walkers = []) {
+    vanLean: () => shuttle.lean(),
+    update(t, place, van, walkers = []) {
       plazaRoot.visible = place === 'plaza';
       cars.root.visible = place === 'lift';
       shuttle.root.visible = place === 'van';
@@ -177,7 +181,7 @@ export function makeCommuteFx(): CommuteFx {
         gates.update(t, walkers);
       }
       if (cars.root.visible) cars.update(liftClock);
-      if (shuttle.root.visible) shuttle.update(t, rolling);
+      if (shuttle.root.visible) shuttle.update(t, van);
     },
   };
 }

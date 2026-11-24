@@ -20,13 +20,16 @@ export interface Cue {
   readonly status?: PlayerStatus;
   readonly carrying?: ItemKind;
   readonly pajamas?: boolean;
+  /** Play a real player: their look (index into the intern looks) and the name on their tag, shown as typed. */
+  readonly look?: number;
+  readonly name?: string;
 }
 
-const INTERN_IDS = ['a', 'b', 'c', 'd', 'e', 'f'] as const;
+const INTERN_IDS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const;
 export type ActorId = (typeof INTERN_IDS)[number] | 'boss' | 'hr';
 
 const ROLES: Record<ActorId, { look: Look; name: string; intern: boolean }> = {
-  ...(Object.fromEntries(INTERN_IDS.map((id, i) => [id, { look: PLAYER_LOOKS[i], name: '实习生', intern: true }])) as Record<(typeof INTERN_IDS)[number], { look: Look; name: string; intern: boolean }>),
+  ...(Object.fromEntries(INTERN_IDS.map((id, i) => [id, { look: PLAYER_LOOKS[i % PLAYER_LOOKS.length], name: '实习生', intern: true }])) as Record<(typeof INTERN_IDS)[number], { look: Look; name: string; intern: boolean }>),
   boss: { look: NPC_LOOKS.boss, name: '王总监', intern: false },
   hr: { look: NPC_LOOKS.hr, name: 'HR', intern: false },
 };
@@ -43,17 +46,21 @@ const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 export function makeCast(): Cast {
   const root = new THREE.Group();
   root.visible = false;
-  const actors = new Map<ActorId, Character>();
+  const actors = new Map<ActorId, { readonly part: string; readonly character: Character }>();
   let current: readonly Cue[] | null = null;
 
-  const actor = (id: ActorId): Character => {
-    const existing = actors.get(id);
-    if (existing) return existing;
-    const role = ROLES[id];
-    const created = makeCharacter(role.look, tr(role.name), 0, 0, 0, role.intern);
-    actors.set(id, created);
-    root.add(created.root);
-    return created;
+  /** One body per slot, rebuilt when a cue casts somebody else in it. */
+  const actor = (cue: Cue): Character => {
+    const part = `${cue.look ?? ''}|${cue.name ?? ''}`;
+    const existing = actors.get(cue.who);
+    if (existing?.part === part) return existing.character;
+    if (existing) root.remove(existing.character.root);
+    const role = ROLES[cue.who];
+    const look = cue.look === undefined ? role.look : PLAYER_LOOKS[cue.look % PLAYER_LOOKS.length];
+    const character = makeCharacter(look, cue.name ?? tr(role.name), 0, 0, 0, role.intern);
+    actors.set(cue.who, { part, character });
+    root.add(character.root);
+    return character;
   };
 
   const place = (cue: Cue, t: number): { x: number; z: number; yaw: number } => {
@@ -71,9 +78,9 @@ export function makeCast(): Cast {
       const isNewShot = cues !== current;
       current = cues;
       if (!cues) return;
-      for (const [id, character] of actors) character.root.visible = cues.some((c) => c.who === id);
+      for (const [id, { character }] of actors) character.root.visible = cues.some((c) => c.who === id);
       for (const cue of cues) {
-        const character = actor(cue.who);
+        const character = actor(cue);
         const spot = place(cue, t);
         if (isNewShot) {
           // Cut, do not glide, to the opening mark of a new shot.

@@ -26,6 +26,8 @@ export const canSee = (viewer: Player, other: Player): boolean => viewer.cohort 
 export function clockIn(s: GameState, pid: string): GameState {
   const p = s.players[pid];
   if (!p || p.clockedIn) return s;
+  // Supervisors are not on the attendance sheet: no bonus, no fine, and no claim on the first-arrival prize.
+  if (p.fired) return patchPlayer(s, pid, { clockedIn: true });
   const isFirst = s.arrivals === 0;
   const isLate = s.time > s.dayStartedAt + COMMUTE_SECONDS;
   let next = patchPlayer({ ...s, arrivals: s.arrivals + 1 }, pid, { clockedIn: true });
@@ -43,5 +45,6 @@ export function arrive(s: GameState, pid: string): GameState {
   if (!p || p.stage === 'work') return s;
   const spawn = s.site === 'office' ? deskSpawn(p.deskIndex) : warehouseSpawn(p.deskIndex);
   const moved = patchPlayer(teleport(s, pid, spawn), pid, { stage: 'work', busy: null, cohort: null, seat: null });
+  if (p.fired) return say(clockIn(moved, pid), pid, '监工到岗。盯紧他们：R 抓摸鱼，Q 叫王总', 'alert');
   return fillTasks(clockIn(moved, pid), pid);
 }

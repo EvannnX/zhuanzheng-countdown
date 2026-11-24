@@ -118,7 +118,11 @@ export function laneHit(area: AreaId, x: number, z: number, t: number): Lane | n
   return null;
 }
 
-export const TRAIN = { period: 16, arrive: 2, open: 9, leave: 11, travel: 46 } as const;
+/**
+ * One platform cycle: a train pulls in during `arrive` seconds, stands with its doors open until `open`,
+ * and is gone by `leave`. Every platform of the line runs on this same cycle (shared/subwayLines.ts).
+ */
+export const TRAIN = { period: 12, arrive: 2, open: 8, leave: 10, travel: 46 } as const;
 
 /** The train on the opposite track runs half a headway out of step with yours (scenery and sound only). */
 export const FAR_TRAIN_PHASE = TRAIN.period / 2;

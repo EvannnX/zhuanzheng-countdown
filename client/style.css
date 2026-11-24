@@ -258,3 +258,35 @@ body[data-chased='1'] #vignette { opacity: 0.75; background: radial-gradient(cir
 body[data-cine='1'] #hud > :not(#transition) { visibility: hidden; }
 
 .okr .bar i.race { background: var(--accent); }
+
+/* ---------- away day: driving the shuttle, carrying a crate together ---------- */
+.drive { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 12px; pointer-events: none; }
+.drive-panel { min-width: 330px; display: grid; gap: 6px; padding: 10px 14px; }
+.drive-nav { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; }
+.drive-nav b { font-size: 30px; line-height: 1; }
+.drive-nav.warn { color: #b91c1c; }
+.drive-nav.good { color: #166534; }
+.drive-row { display: flex; justify-content: space-between; font-weight: 700; font-size: 14px; }
+.drive-speed { font-variant-numeric: tabular-nums; }
+.drive-cargo { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+.drive-cargo .bar i { background: #f59e0b; transition: none; }
+.drive-cargo .bar i.low { background: var(--bad); }
+.drive-cargo b { color: #b91c1c; }
+.drive-auto { background: var(--ink); color: #fff; border-radius: 8px; padding: 3px 10px; font-weight: 700; font-size: 13px; text-align: center; }
+.drive small { color: #4b5563; font-weight: 600; }
+.drive-map { border: 3px solid var(--ink); border-radius: 14px; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25); }
+
+.carry { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); width: 340px; display: grid; gap: 6px; padding: 10px 14px; pointer-events: none; }
+.carry-title { font-size: 15px; }
+.grip, .carry-meter { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+.grip span, .carry-meter span { width: 64px; flex: none; }
+.grip.mine span { color: var(--accent); }
+.track { position: relative; flex: 1; height: 16px; border: 2px solid var(--ink); border-radius: 99px; background: #fecaca; overflow: hidden; }
+.track .safe { position: absolute; top: 0; bottom: 0; background: #bbf7d0; }
+.track .dot { position: absolute; top: -2px; bottom: -2px; width: 10px; margin-left: -5px; background: var(--ink); border-radius: 4px; }
+.track .dot.out { background: var(--bad); }
+.carry-meter .bar i { transition: none; }
+.carry-meter .bar i.strain { background: var(--bad); }
+.carry-meter .bar i.way { background: #3b82f6; }
+.carry-alert { color: #b91c1c; font-weight: 800; text-align: center; }
+.carry small { color: #4b5563; font-weight: 600; text-align: center; }

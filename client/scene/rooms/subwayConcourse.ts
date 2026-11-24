@@ -78,7 +78,7 @@ function systemMap(): THREE.Object3D[] {
 
 /** Black sign over the fare line, read as you come down the stairs. */
 function toTrainsSign(): THREE.Object3D[] {
-  const face = textPlane('⑦ Ⓖ  进站 To Trains →\n鲸跃大厦方向 Downtown', TO_TRAINS.length - 0.3, 0.42, { bg: SIGN_BLACK, fg: '#ffffff' });
+  const face = textPlane('⑦ Ⓖ  进站 To Trains →\n先看屏幕 Check the board', TO_TRAINS.length - 0.3, 0.42, { bg: SIGN_BLACK, fg: '#ffffff' });
   face.rotation.y = -Math.PI / 2;
   face.position.set(TO_TRAINS.x - 0.034, TO_TRAINS.y, STAIRS_MID_Z);
   return [

@@ -1,12 +1,8 @@
 import { OKR_PENALTY, OKR_PER_PLAYER, OKR_REWARD } from '../../shared/constants.ts';
 import { stationById } from '../../shared/world.ts';
 import { activePlayers, award, say } from './state.ts';
-import type { GameState, Player } from './state.ts';
+import type { GameState } from './state.ts';
 import { workAt } from './tasks.ts';
-
-/** Interns currently lending a hand to `ownerId` at a station. */
-export const helpersAt = (s: GameState, ownerId: string, stationId: string): Player[] =>
-  activePlayers(s).filter((o) => o.id !== ownerId && o.busy?.kind === 'hold' && o.busy.act === 'assist' && o.busy.target === stationId);
 
 /** How many pairs of hands the step this intern is holding on needs. */
 function crewNeeded(s: GameState, pid: string): number {
@@ -16,16 +12,12 @@ function crewNeeded(s: GameState, pid: string): number {
   return (st ? workAt(p, st)?.step.crew : undefined) ?? 1;
 }
 
-/** True while a two-person lift is still waiting for its helper. */
-export function shortOfHands(s: GameState, pid: string): boolean {
-  const busy = s.players[pid]?.busy;
-  const needed = crewNeeded(s, pid);
-  return needed > 1 && busy?.kind === 'hold' && helpersAt(s, pid, busy.target).length < needed - 1;
-}
-
-/** Whether anybody is still holding a team lift at this station. */
-export const liftInProgress = (s: GameState, stationId: string): boolean =>
-  activePlayers(s).some((o) => o.busy?.kind === 'hold' && o.busy.act === 'work' && o.busy.target === stationId && crewNeeded(s, o.id) > 1);
+/**
+ * True while an intern stands at a two-person job waiting for a helper. The
+ * moment one takes the other end the wait is over and the pair carry the item
+ * together (server/sim/carry.ts), so a held two-person step is always a wait.
+ */
+export const shortOfHands = (s: GameState, pid: string): boolean => crewNeeded(s, pid) > 1;
 
 export const okrGoal = (day: number, headcount: number): number => OKR_PER_PLAYER[Math.min(day, OKR_PER_PLAYER.length) - 1] * Math.max(1, headcount);
 

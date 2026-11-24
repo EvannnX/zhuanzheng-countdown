@@ -21,13 +21,13 @@ const DEMO = { lane: 1, loop: 6, span: 5, denyEvery: 2 } as const;
 /** Everyone the turnstiles react to; your own position is the one on screen, not the server's echo of it. */
 export function gateWalkers(snap: Snapshot | null, self: Vec): GateWalker[] {
   if (!snap) return [];
-  return snap.players.filter((p) => !p.fired).map((p) => ({ x: p.id === snap.you.id ? self.x : p.x, z: p.id === snap.you.id ? self.z : p.z, badged: p.badged, deniedAt: p.badgeDeniedAt }));
+  return snap.players.map((p) => ({ x: p.id === snap.you.id ? self.x : p.x, z: p.id === snap.you.id ? self.z : p.z, badged: p.badged, deniedAt: p.badgeDeniedAt }));
 }
 
 /** The shut flaps you cannot walk through yet (empty once you have swiped, or when the gates are not your business). */
 export function gateBars(snap: Snapshot | null, self: Vec): Rect[] {
   const me = snap?.players.find((p) => p.id === snap.you.id);
-  if (!snap || !me || snap.you.stage !== 'lobby' || me.badged || me.fired) return [];
+  if (!snap || !me || snap.you.stage !== 'lobby' || me.badged) return [];
   return closedLanes(gateWalkers(snap, self));
 }
 

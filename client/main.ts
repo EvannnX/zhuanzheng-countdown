@@ -1,18 +1,20 @@
 import * as THREE from 'three';
 import { EYE_HEIGHT, GRAVITY, JUMP_SPEED, PLAYER_RADIUS, PLAYER_SPEED } from '../shared/constants.ts';
-import { resolveCircle } from '../shared/geometry.ts';
+import { angleDiff, resolveCircle } from '../shared/geometry.ts';
 import type { PromptKey, ServerMsg, Snapshot } from '../shared/protocol.ts';
 import { SHOP } from '../shared/tasks.ts';
 import { COLLIDERS, areaAt, nearestArea } from '../shared/world.ts';
 import { pickActionSpot } from './actionSpot.ts';
 import type { ActionSpot } from './actionSpot.ts';
 import { chime } from './audio.ts';
+import { createAwayDay } from './awayDay.ts';
 import { createCutscene } from './cutscene.ts';
 import { tr } from './i18n.ts';
 import { createInput } from './input.ts';
 import { createQuality } from './quality.ts';
 import { createSoundscape } from './soundscape.ts';
 import { demoShots, storyKey, storyShots } from './story.ts';
+import { RECRUIT_PREFIX, recruitKey, recruitShots } from './storyRecruit.ts';
 import { createLighting } from './lighting.ts';
 import { connect } from './net.ts';
 import type { Net } from './net.ts';
@@ -27,7 +29,11 @@ import { buildShell } from './scene/shell.ts';
 import { makeCommuteFx } from './scene/commuteFx.ts';
 import { gateBars, gateWalkers } from './scene/gateFx.ts';
 import { makeTrainRide } from './scene/trainRide.ts';
-import type { RideState } from './scene/trainRide.ts';
+import { makeStationSigns } from './scene/stationSigns.ts';
+import { createPassages } from './passage.ts';
+import { rideAt } from '../shared/subwayLines.ts';
+import type { Ride } from '../shared/subwayLines.ts';
+import { createRideHud } from './ui/rideHud.ts';
 import { makeTraffic } from './scene/traffic.ts';
 import { byId } from './ui/dom.ts';
 import { createHud } from './ui/hud.ts';
@@ -45,7 +51,7 @@ const MENU_VIEW = { x: 30.5, z: 24.5, yaw: -Math.PI / 4 };
 const EXPOSURE = 0.95;
 const MAX_PIXEL_RATIO = 1.5;
 
-const KEY_TO_PROMPT: Record<string, PromptKey> = { KeyE: 'E', KeyF: 'F', KeyR: 'R', KeyQ: 'Q', KeyG: 'G', KeyX: 'X', KeyC: 'C', KeyV: 'V' };
+const KEY_TO_PROMPT: Record<string, PromptKey> = { KeyE: 'E', KeyF: 'F', KeyR: 'R', KeyQ: 'Q', KeyG: 'G', KeyX: 'X', KeyC: 'C', KeyV: 'V', ArrowLeft: '←', ArrowUp: '↑', ArrowRight: '→' };
 const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 
 // ---------- scene ----------
@@ -66,6 +72,7 @@ const lighting = createLighting();
 const sky = buildSky();
 const traffic = makeTraffic();
 const commuteFx = makeCommuteFx();
+const awayDay = createAwayDay();
 const trainRide = makeTrainRide();
 const props = buildProps();
 const entities = makeEntities();
@@ -78,7 +85,7 @@ const mirrors = makeMirrors((inMirror) => {
   hands.root.visible = !inMirror && handsShown;
 });
 const world = mergeStatic(group(0, 0, 0, ...buildShell(), ...buildExterior(), ...props.statics), (x, z) => nearestArea({ x, z }));
-scene.add(camera, ...lighting.objects, world, sky, traffic.root, commuteFx.root, props.dynamic, entities.root, cast.root, mirrors.root);
+scene.add(camera, ...lighting.objects, world, sky, traffic.root, commuteFx.root, awayDay.root, props.dynamic, entities.root, cast.root, mirrors.root);
 
 function resize(): void {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -144,9 +151,17 @@ function setNight(on: boolean): void {
   (scene.background as THREE.Color).set(look.fog);
 }
 
-scene.add(trainRide.root);
+const stationSigns = makeStationSigns();
+const passages = createPassages();
+const rideHud = createRideHud();
+scene.add(trainRide.root, stationSigns.root);
+/** Stages reached on foot, by a walk the camera makes itself: no film cuts in. */
+const WALKED_INTO: readonly string[] = ['subway', 'train', 'plaza'];
+const PASSAGE_TURN_RATE = 9;
 const RIDE_SWAY = 0.012;
 const RIDE_RATTLE = 0.01;
+/** The shuttle rattles in proportion to its speed, up to this many m/s. */
+const VAN_SWAY_SPEED = 12;
 const CUTSCENE_EXPOSURE = 1.2;
 const WATCHED_ACTS: readonly string[] = ['wash', 'dress', 'breakfast', 'pancake', 'eat'];
 const ACTION_CAM = { lookHeight: 1.2, blendRate: 5 };
@@ -178,10 +193,13 @@ function actionCamera(dt: number, watching: boolean): void {
   camera.quaternion.slerpQuaternions(firstTurn, camera.quaternion.clone(), actionBlend);
 }
 const transition = createTransition((snap, showCard) => {
-  const key = storyKey(snap);
-  if (watched.has(key)) return showCard();
-  watched.add(key);
-  cutscene.play(storyShots(snap), showCard);
+  // A new intake starts with nothing recruited: its mornings may show the film again.
+  if (snap.phase === 'lobby') for (const seen of [...watched]) if (seen.startsWith(RECRUIT_PREFIX)) watched.delete(seen);
+  const walkedIn = snap.phase === 'day' && WALKED_INTO.includes(snap.you.stage);
+  const due = [recruitKey(snap), walkedIn ? null : storyKey(snap)].filter((key): key is string => key !== null && !watched.has(key));
+  for (const key of due) watched.add(key);
+  // News first (who was made supervisor overnight), then the place itself.
+  cutscene.play(due.flatMap((key) => (key.startsWith(RECRUIT_PREFIX) ? recruitShots(snap) : storyShots(snap))), showCard);
 });
 const minigames = createMinigames();
 const waitingRoom = createWaitingRoom(
@@ -249,9 +267,13 @@ function onSnapshot(snap: Snapshot): void {
   const { spawn, busy, prompts } = snap.you;
   if (spawn.seq !== session.spawnSeq) {
     session.spawnSeq = spawn.seq;
+    // Through a train door the camera is carried across and keeps looking where it looked.
+    const keepsHeading = passages.arrive(session.pos, spawn);
     session.pos = { x: spawn.x, z: spawn.z };
-    input.look.yaw = spawn.yaw - Math.PI;
-    input.look.pitch = 0;
+    if (!keepsHeading) {
+      input.look.yaw = spawn.yaw - Math.PI;
+      input.look.pitch = passages.isActive() ? input.look.pitch : 0;
+    }
   }
   if (busy?.kind === 'minigame' && busy.token !== session.minigameToken) {
     session.minigameToken = busy.token;
@@ -260,6 +282,7 @@ function onSnapshot(snap: Snapshot): void {
   if (busy?.kind !== 'minigame' && minigames.isOpen()) minigames.abort();
   if (!prompts.some((p) => p.act === 'shop')) session.shopOpen = false;
   entities.sync(snap);
+  awayDay.sync(snap);
 }
 
 function onMessage(msg: ServerMsg): void {
@@ -345,15 +368,18 @@ const parkedView = parseView();
 if (parkedView) menu.hidden = true;
 /** `?view=...&act=wash|dress|eat` previews a routine from the action camera. */
 const actDemo = new URLSearchParams(location.search).get('act');
-/** `?view=...&ride=seconds` previews the metro car waiting at the platform, then pulling away. */
-const rideDemo = Number(new URLSearchParams(location.search).get('ride') ?? NaN);
-
-/** Whether the train you stand in has left, from the server or from the `ride` preview. */
-function rideState(snap: Snapshot | null, time: number): RideState {
-  if (snap) return { rolling: snap.you.rolling, departIn: snap.you.departIn };
-  const departIn = Number.isFinite(rideDemo) ? Math.max(0, rideDemo - time) : 0;
-  return { rolling: departIn <= 0, departIn };
-}
+/**
+ * Subway previews with `?view=`: `&stop=3&dir=back` picks the platform, `&run=5` the train ridden,
+ * and `&ride=seconds` (or `&clock=`) freezes the timetable at that moment.
+ */
+const demo = new URLSearchParams(location.search);
+const demoNumber = (name: string): number | null => (demo.get(name) !== null && Number.isFinite(Number(demo.get(name))) ? Number(demo.get(name)) : null);
+const DEMO_METRO = { stop: demoNumber('stop') ?? 0, dir: demo.get('dir') === 'back' ? ('back' as const) : ('out' as const), run: demoNumber('run') ?? 0 };
+const DEMO_CLOCK = demoNumber('ride') ?? demoNumber('clock');
+const metroNow = (): { stop: number; dir: 'out' | 'back'; run: number } => session.snap?.you.metro ?? DEMO_METRO;
+const subwayClock = (): number => (session.snap ? roomTime() : (DEMO_CLOCK ?? roomTime()));
+/** The timetable's word on the train being ridden, when the car is the place on screen. */
+const carRide = (): Ride | null => (nearestArea(camera.position) === 'train' ? rideAt(metroNow().dir, metroNow().run, subwayClock()) : null);
 if (actDemo === 'wash' || actDemo === 'dress' || actDemo === 'eat') entities.poseSelf(actDemo, actDemo !== 'eat');
 const cineDemo = new URLSearchParams(location.search).get('cine');
 if (cineDemo) {
@@ -369,8 +395,8 @@ function moveSelf(snap: Snapshot, dt: number): void {
   const { forward, right } = input.axes();
   const wants = forward !== 0 || right !== 0;
   session.walking = false;
-  if (snap.you.seated) return;
-  if (snap.you.busy || minigames.isOpen()) {
+  if (snap.you.seated && snap.you.stage !== 'train') return;
+  if (snap.you.seated || snap.you.busy || minigames.isOpen()) {
     // Any movement key drops what you are doing (the fastest way to look busy).
     session.cancelClock -= dt;
     if (wants && snap.you.busy?.kind !== 'minigame' && session.cancelClock <= 0) {
@@ -389,7 +415,8 @@ function moveSelf(snap: Snapshot, dt: number): void {
     z: session.pos.z + (-cos * forward - sin * right) * stride,
   };
   // Shut turnstile flaps are solid for whoever has not swiped a badge yet.
-  session.pos = resolveCircle(resolveCircle(next, PLAYER_RADIUS, COLLIDERS), PLAYER_RADIUS, gateBars(snap, session.pos));
+  const bars = [...gateBars(snap, session.pos), ...passages.bars(snap.you.stage, snap.you.metro.stop)];
+  session.pos = resolveCircle(resolveCircle(next, PLAYER_RADIUS, COLLIDERS), PLAYER_RADIUS, bars);
   session.walking = true;
 }
 
@@ -399,7 +426,7 @@ function followPlace(dt: number): void {
   const place = nearestArea(camera.position);
   const night = session.snap?.phase === 'summary' || session.snap?.phase === 'final' || cineDemo === 'night';
   lighting.follow(place, night);
-  soundscape.update(dt, place, night, { x: session.pos.x, z: session.pos.z, time: roomTime(), airborne: session.jump.y > 0, motion: trainRide.motion() });
+  soundscape.update(dt, place, night, { x: session.pos.x, z: session.pos.z, time: roomTime(), airborne: session.jump.y > 0, motion: carRide()?.speed ?? 0, platform: metroNow(), car: metroNow() });
   setNight(night);
   // Only the place you are in is drawn; everything else is a hundred metres away behind fog.
   for (const cell of world.children) cell.visible = cell.name === place;
@@ -419,7 +446,8 @@ function frame(dt: number, time: number): void {
     input.look.yaw = MENU_VIEW.yaw + Math.sin(time * 0.15) * 0.5;
     input.look.pitch = 0;
   } else {
-    if (!cutscene.isPlaying()) moveSelf(snap, dt);
+    if (snap.phase === 'day') passages.watch(session.pos, snap.you.stage, snap.you.metro.stop);
+    if (!cutscene.isPlaying() && !passages.isActive()) moveSelf(snap, dt);
     session.jump = stepJump(session.jump, dt);
     session.sendClock -= dt;
     if (session.sendClock <= 0) {
@@ -445,8 +473,14 @@ function frame(dt: number, time: number): void {
     camera.position.x = session.pos.x;
     camera.position.z = session.pos.z;
     // The train only sways once it has pulled out, and harder as it picks up speed.
-    const riding = areaAt(session.pos) === 'train' ? trainRide.motion() : areaAt(session.pos) === 'van' && snap?.you.rolling === true ? 1 : 0;
-    camera.rotation.set(input.look.pitch, input.look.yaw, Math.sin(time * 1.7) * RIDE_SWAY * riding);
+    const riding = areaAt(session.pos) === 'train' ? (carRide()?.speed ?? 0) : areaAt(session.pos) === 'van' ? Math.min(1, Math.abs(snap?.you.van?.speed ?? 0) / VAN_SWAY_SPEED) : 0;
+    const walk = passages.frame(dt);
+    if (walk) {
+      camera.position.set(walk.x, camera.position.y + walk.lift, walk.z);
+      if (walk.yaw !== undefined) input.look.yaw += angleDiff(walk.yaw, input.look.yaw) * Math.min(1, dt * PASSAGE_TURN_RATE);
+      if (walk.pitch !== undefined) input.look.pitch += (walk.pitch - input.look.pitch) * Math.min(1, dt * PASSAGE_TURN_RATE);
+    }
+    camera.rotation.set(input.look.pitch, input.look.yaw, Math.sin(time * 1.7) * RIDE_SWAY * riding + (areaAt(session.pos) === 'van' ? commuteFx.vanLean() : 0));
     camera.position.y += Math.sin(time * 9) * RIDE_RATTLE * riding;
     actionCamera(dt, isWatching(snap) || (snap === null && actDemo !== null));
   }
@@ -457,9 +491,12 @@ function frame(dt: number, time: number): void {
   entities.placeSelf(session.pos.x, session.jump.y, session.pos.z, input.look.yaw + Math.PI);
   mirrors.update(mirrorsOn ? camera.position : NOWHERE);
   entities.update(dt, time);
-  traffic.update(roomTime(), nearestArea(camera.position));
-  commuteFx.update(roomTime(), nearestArea(camera.position), session.snap?.you.rolling ?? true, gateWalkers(session.snap, session.pos));
-  trainRide.update(dt, nearestArea(camera.position) === 'train', rideState(session.snap, time));
+  traffic.update(subwayClock(), nearestArea(camera.position), metroNow());
+  stationSigns.update(nearestArea(camera.position), metroNow(), subwayClock());
+  rideHud.update(session.snap, roomTime());
+  commuteFx.update(roomTime(), nearestArea(camera.position), session.snap?.you.van ?? null, gateWalkers(session.snap, session.pos));
+  awayDay.update(dt, session.snap, input, (cmd) => session.net?.send(cmd), roomTime(), session.pos);
+  trainRide.update(carRide());
   followPlace(dt);
   quality.update(dt);
   renderer.toneMappingExposure = cutscene.isPlaying() ? CUTSCENE_EXPOSURE : EXPOSURE;

@@ -5,6 +5,8 @@ import { nextRandom } from '../../shared/rng.ts';
 import type { GameKind, ItemKind, Site } from '../../shared/tasks.ts';
 import { DESK_COUNT, NPC_START, WAREHOUSE_BOSS_START, deskId, deskSpawn } from '../../shared/world.ts';
 import type { NpcId } from '../../shared/world.ts';
+import type { Crate } from './carry.ts';
+import type { VanDrive } from './vanDrive.ts';
 
 export interface Item {
   readonly kind: ItemKind;
@@ -39,6 +41,8 @@ export interface Player {
   readonly energy: number;
   readonly warnings: number;
   readonly fired: boolean;
+  /** The day this intern was sacked (0: still an intern). */
+  readonly firedDay: number;
   readonly carrying: Item | null;
   readonly busy: Busy | null;
   readonly tasks: readonly TaskInstance[];
@@ -70,8 +74,15 @@ export interface Player {
   readonly rideEndsAt: number;
   /** The seat taken on the train or in the shuttle, if any. */
   readonly seat: string | null;
-  /** Which train, lift or van the intern is in. Riders only ever see their own cohort. */
+  /** Which train, lift, van or subway platform the intern is in or on. You only ever see your own cohort. */
   readonly cohort: string | null;
+  /** Subway: the station whose platform the intern stands on (or last stood on), and which way its trains run. */
+  readonly stop: number;
+  readonly lineDir: 'out' | 'back';
+  /** Subway: the train being ridden (shared/subwayLines.ts names it by direction and run). */
+  readonly trainRun: number;
+  /** Today's energy for getting a seat has been collected. */
+  readonly seatPaid: boolean;
   /** Lines of lift small talk already heard on this ride. */
   readonly rideTalks: number;
   /** Riding the lift down (away days) rather than up. */
@@ -91,10 +102,10 @@ export interface Van {
   readonly trip: number;
   readonly driverId: string;
   readonly leavesAt: number;
-  readonly arrivesAt: number;
   /** On the road: nobody else can board. */
   readonly started: boolean;
-  readonly detours: number;
+  /** Where it is on the road and how the trip is going, once it has pulled away. */
+  readonly drive: VanDrive | null;
 }
 
 export interface Trap {
@@ -160,6 +171,10 @@ export interface GameState {
   /** Shuttles that are boarding or on the road. */
   readonly vans: readonly Van[];
   readonly nextVanTrip: number;
+  /** Big crates that take two to carry: lying about, or in somebody's hands. */
+  readonly crates: readonly Crate[];
+  /** Interns sacked yesterday: their recruitment film is showing right now, before the day's clock starts. */
+  readonly recruits: readonly string[];
 }
 
 /** On away days the boss comes along to supervise; everyone else stays at the office. */
@@ -197,6 +212,8 @@ export function createGame(code: string, seed: number): GameState {
     okr: { done: 0, goal: 0 },
     vans: [],
     nextVanTrip: 1,
+    crates: [],
+    recruits: [],
   };
 }
 
@@ -217,7 +234,7 @@ export const roll = (s: GameState): [number, GameState] => {
 };
 
 /** Nothing ridden, swiped or collected yet: how every intern starts a morning. */
-export const FRESH_TRIP = { rideStartsAt: 0, rideEndsAt: 0, seat: null, cohort: null, rideTalks: 0, liftDown: false, badged: false, badgeDeniedAt: 0, hasSlip: false, clockedIn: false } as const;
+export const FRESH_TRIP = { rideStartsAt: 0, rideEndsAt: 0, seat: null, cohort: null, stop: 0, lineDir: 'out', trainRun: 0, seatPaid: false, rideTalks: 0, liftDown: false, badged: false, badgeDeniedAt: 0, hasSlip: false, clockedIn: false } as const;
 
 /** Reset the per-game stats, keeping identity and seat. */
 export function resetStats(p: Player, time: number): Player {
@@ -230,6 +247,7 @@ export function resetStats(p: Player, time: number): Player {
     energy: START_ENERGY,
     warnings: 0,
     fired: false,
+    firedDay: 0,
     carrying: null,
     busy: null,
     tasks: [],
@@ -297,7 +315,26 @@ export function warn(s: GameState, id: string, severity: number, text: string): 
   const base = { warnings, busy: null, exposure: 0, immuneUntil: s.time + IMMUNE_SECONDS };
   const warned = say(patchPlayer(s, id, base), 'all', text, 'bad');
   if (warnings < MAX_WARNINGS) return warned;
-  const dropped = resetTask(warned, p.carrying?.taskUid ?? null);
-  const fired = patchPlayer(dropped, id, { fired: true, carrying: null, tasks: [] });
+  return dismiss(warned, p);
+}
+
+/** Nobody is left to promote or to supervise. */
+export const isWipedOut = (s: GameState): boolean => playerList(s).length > 0 && activePlayers(s).length === 0;
+
+/** The internship ends before day five: straight to the final screen. */
+export function closeEarly(s: GameState): GameState {
+  const players = Object.fromEntries(playerList(s).map((p) => [p.id, { ...p, busy: null, carrying: null }]));
+  const closed: GameState = { ...s, players, phase: 'final', event: null, eventQueue: [], recruits: [] };
+  return say(closed, 'all', '实习生一个不剩，实习期提前结束', 'alert');
+}
+
+/**
+ * Three strikes. While interns remain, the sacked one is rehired to supervise them.
+ * With none left (always the case when playing alone) there is nobody to watch: the run ends.
+ */
+function dismiss(s: GameState, p: Player): GameState {
+  const dropped = resetTask(s, p.carrying?.taskUid ?? null);
+  const fired = patchPlayer(dropped, p.id, { fired: true, firedDay: s.day, carrying: null, tasks: [] });
+  if (isWipedOut(fired)) return closeEarly(say(fired, 'all', `${p.name} 被劝退了`, 'alert'));
   return say(fired, 'all', `${p.name} 被劝退了，被王总返聘成了监工：现在轮到他抓别人摸鱼`, 'alert');
 }

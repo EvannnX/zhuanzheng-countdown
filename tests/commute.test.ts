@@ -1,14 +1,17 @@
 import { describe, expect, test } from 'vitest';
-import { COMMUTE_SECONDS, HOLD_SECONDS, LIFT_CAPACITY, LIFT_RIDE_SECONDS, RIDE_SECONDS, VAN_DETOUR_SECONDS, VAN_MAX_DETOURS, VAN_TRIP_SECONDS, VAN_WAIT_SECONDS } from '../shared/constants.ts';
-import { AVENUE, CROSSWALK, LANES, LIFT, SIGNAL, TRAIN, laneHit, liftAt, liftCarAt, liftDoorsClose, signalAt, trainDoorsClose, vehiclesAt } from '../shared/hazards.ts';
-import { LOBBY_GATE_Z, PLATFORM_EDGE_Z, TOWER_DOOR, TOWER_FACADE_Z, TRAIN_DOOR_XS, areaAt, stationById } from '../shared/world.ts';
+import { COMMUTE_SECONDS, HOLD_SECONDS, LIFT_CAPACITY, LIFT_RIDE_SECONDS, VAN_EXIT_SECONDS, VAN_TOW_SECONDS, VAN_WAIT_SECONDS } from '../shared/constants.ts';
+import { AVENUE, CROSSWALK, LANES, LIFT, SIGNAL, laneHit, liftAt, liftCarAt, liftDoorsClose, signalAt, vehiclesAt } from '../shared/hazards.ts';
+import { LOBBY_GATE_Z, TOWER_DOOR, TOWER_FACADE_Z, areaAt, stationById } from '../shared/world.ts';
 import { getPrompts } from '../server/sim/prompts.ts';
 import { buildSnapshots } from '../server/sim/snapshot.ts';
 import { addPlayer, createGame, patchPlayer } from '../server/sim/state.ts';
 import type { GameState, Player } from '../server/sim/state.ts';
 import { applyCommand, startDay, step } from '../server/sim/step.ts';
+import { subwayToPlaza } from './subwayWalk.ts';
 
 const DT = 0.05;
+/** Longer than any shuttle trip can last, the wait at the kerb and the walk-out included. */
+const VAN_TRIP_MAX = VAN_WAIT_SECONDS + VAN_TOW_SECONDS + VAN_EXIT_SECONDS + 2;
 const NAMES = ['甲', '乙', '丙', '丁', '戊'];
 
 /** A fresh morning on `day` with the room clock rewound to 0, so trains and lifts are easy to time. */
@@ -53,59 +56,6 @@ function rideLift(s0: GameState, pid: string, down = false): GameState {
   }
   return s;
 }
-
-describe('train cohorts', () => {
-  test('riders who board during the same stop share one arrival, however early or late they stepped in', () => {
-    let s = morning(2);
-    s = press(at({ ...s, time: TRAIN.arrive + 0.5 }, 'p1', 'traindoor1', { stage: 'subway' }), 'p1', 'board', 'traindoor1');
-    s = runUntil(s, TRAIN.open - 0.5);
-    s = press(at(s, 'p2', 'traindoor0', { stage: 'subway' }), 'p2', 'board', 'traindoor0');
-
-    expect(s.players.p1.cohort).toBe(s.players.p2.cohort);
-    const arrival = trainDoorsClose(0) + RIDE_SECONDS;
-    s = runUntil(s, arrival - 0.3);
-    expect([s.players.p1.stage, s.players.p2.stage]).toEqual(['train', 'train']);
-    s = runUntil(s, arrival + 0.2);
-    expect([s.players.p1.stage, s.players.p2.stage]).toEqual(['plaza', 'plaza']);
-    expect(s.players.p1.cohort).toBeNull();
-  });
-
-  test('a train has emptied before the next one opens its doors', () => {
-    expect(TRAIN.open + RIDE_SECONDS).toBeLessThanOrEqual(TRAIN.period + TRAIN.arrive);
-  });
-
-  test('riders of different trains never see each other and do not compete for seats', () => {
-    let s = morning(3);
-    s = at(s, 'p1', 'seat0', { stage: 'train', cohort: 'train:1', rideEndsAt: 1e9 });
-    s = at(s, 'p2', 'seat0', { stage: 'train', cohort: 'train:1', rideEndsAt: 1e9 });
-    s = at(s, 'p3', 'seat0', { stage: 'train', cohort: 'train:2', rideEndsAt: 1e9 });
-    s = press(s, 'p1', 'seat', 'seat0');
-
-    const seen = (pid: string): string[] => (buildSnapshots(s).get(pid)?.players ?? []).map((p) => p.id).sort();
-    expect(seen('p1')).toEqual(['p1', 'p2']);
-    expect(seen('p3')).toEqual(['p3']);
-    expect(getPrompts(s, s.players.p2).find((q) => q.act === 'seat')?.disabled).toBe(true);
-    expect(getPrompts(s, s.players.p3).find((q) => q.act === 'seat')?.disabled).toBe(false);
-    expect(getPrompts(s, s.players.p3).some((q) => q.act === 'shove')).toBe(false);
-  });
-});
-
-describe('walking onto the train', () => {
-  const atEdge = (s: GameState, x: number): GameState => put(s, 'p1', { stage: 'subway', x, z: PLATFORM_EDGE_Z - 0.45 });
-
-  test('standing in an open doorway boards without pressing anything', () => {
-    const s = step(atEdge({ ...morning(1), time: TRAIN.arrive + 1 }, TRAIN_DOOR_XS[1] + 0.4), DT);
-    expect(s.players.p1.stage).toBe('train');
-    expect(areaAt(s.players.p1)).toBe('train');
-  });
-
-  test('closed doors and the wall between doors let nobody in', () => {
-    const closed = step(atEdge({ ...morning(1), time: TRAIN.open + 0.5 }, TRAIN_DOOR_XS[1]), DT);
-    const betweenDoors = step(atEdge({ ...morning(1), time: TRAIN.arrive + 1 }, (TRAIN_DOOR_XS[0] + TRAIN_DOOR_XS[1]) / 2), DT);
-    expect(closed.players.p1.stage).toBe('subway');
-    expect(betweenDoors.players.p1.stage).toBe('subway');
-  });
-});
 
 describe('the avenue', () => {
   test('traffic waiting at the red light leaves the crossing clear in every lane', () => {
@@ -230,9 +180,8 @@ describe('lifts', () => {
 
 /** Take a lone intern from the platform to the 12th floor by the book. */
 function soloToTwelfth(s0: GameState): GameState {
-  let s = put(runUntil(s0, s0.time + 0.1), 'p1', { stage: 'subway', x: TRAIN_DOOR_XS[1], z: PLATFORM_EDGE_Z - 0.45 });
-  for (let i = 0; i < 1000 && s.players.p1.stage === 'subway'; i++) s = step(s, DT);
-  s = runUntil(s, s.players.p1.rideEndsAt + 0.1);
+  // The subway leg is walked for real (tests/subway.test.ts covers its rules).
+  let s = subwayToPlaza(runUntil(s0, s0.time + 0.1), 'p1');
   expect(s.players.p1.stage).toBe('plaza');
   s = step(put(s, 'p1', { x: 515, z: TOWER_FACADE_Z + 1 }), DT);
   expect(s.players.p1.stage).toBe('lobby');
@@ -267,8 +216,10 @@ describe('whole journeys', () => {
     expect(s.players.p1.stage).toBe('van');
     expect(areaAt(s.players.p1)).toBe('van');
     // Alone, the van does not wait for anyone.
-    expect(s.players.p1.busy).toMatchObject({ kind: 'minigame', game: 'drive' });
-    s = run(s, VAN_TRIP_SECONDS + 0.5);
+    expect(s.vans[0].drive).not.toBeNull();
+    expect(s.players.p1.busy).toBeNull();
+    // Nobody touches the wheel: the sat-nav creeps there, and the rider left sitting is walked out in the end.
+    s = run(s, VAN_TRIP_MAX);
     expect(s.players.p1.stage).toBe('work');
     expect(areaAt(s.players.p1)).toBe('warehouse');
     expect(s.vans).toHaveLength(0);
@@ -278,7 +229,7 @@ describe('whole journeys', () => {
     let s = soloToTwelfth(morning(1, 2));
     const before = s.players.p1.kpi;
     s = at({ ...s, time: s.dayStartedAt + COMMUTE_SECONDS + 60, outbox: [] }, 'p1', 'shuttle', { stage: 'depart', hasSlip: true });
-    s = run(press(s, 'p1', 'drive', 'shuttle'), VAN_TRIP_SECONDS + 1);
+    s = run(press(s, 'p1', 'drive', 'shuttle'), VAN_TRIP_MAX);
     expect(s.players.p1.stage).toBe('work');
     expect(heard(s, '迟到')).toBe(false);
     expect(s.players.p1.kpi).toBeGreaterThanOrEqual(before);
@@ -304,34 +255,17 @@ describe('the shuttle', () => {
 
     // p3 dawdles: the van leaves when the wait is up and a fresh one can be boarded.
     s = run(s, VAN_WAIT_SECONDS + 0.2);
-    expect(s.players.p1.busy).toMatchObject({ kind: 'minigame', game: 'drive' });
+    expect(s.vans[0].drive).not.toBeNull();
     expect(s.players.p2.busy).toBeNull();
     expect(getPrompts(s, s.players.p3).find((q) => q.target === 'shuttle')?.act).toBe('drive');
     s = press(s, 'p3', 'drive', 'shuttle');
     expect(buildSnapshots(s).get('p3')?.players.map((p) => p.id)).toEqual(['p3']);
 
-    s = run(s, VAN_TRIP_SECONDS - 1);
+    s = run(s, 20);
     expect([s.players.p1.stage, s.players.p2.stage]).toEqual(['van', 'van']);
-    s = run(s, 1.2);
-    expect([s.players.p1.stage, s.players.p2.stage]).toEqual(['work', 'work']);
-    expect(s.players.p3.stage).toBe('van');
-    expect(run(s, VAN_WAIT_SECONDS + VAN_TRIP_SECONDS).players.p3.stage).toBe('work');
-  });
-
-  test('good driving shortens the trip for the whole van, wrong turns lengthen it but only so many times', () => {
-    const rolling = run(press(press(kerb(2), 'p1', 'drive', 'shuttle'), 'p2', 'ride', 'shuttle'), 2);
-    const base = rolling.vans[0].arrivesAt;
-
-    const quick = applyCommand(rolling, 'p1', { t: 'mg', ok: true });
-    expect(quick.vans[0].arrivesAt).toBeLessThan(base);
-    expect(heard(quick, '近路')).toBe(true);
-
-    let lost = rolling;
-    for (let i = 0; i < VAN_MAX_DETOURS + 2; i++) lost = run(applyCommand(lost, 'p1', { t: 'mg', ok: false }), 0.1);
-    expect(lost.vans[0].arrivesAt).toBeCloseTo(base + VAN_MAX_DETOURS * VAN_DETOUR_SECONDS, 5);
-    expect(heard(lost, '司机走错路了')).toBe(true);
-    expect(lost.players.p1.busy).toBeNull();
-    expect(runUntil(lost, lost.vans[0].arrivesAt + 0.2).players.p2.stage).toBe('work');
+    s = run(s, VAN_TRIP_MAX);
+    expect([s.players.p1.stage, s.players.p2.stage, s.players.p3.stage]).toEqual(['work', 'work', 'work']);
+    expect(areaAt(s.players.p2)).toBe('warehouse');
   });
 
   test('on office days the shuttle offers nothing', () => {

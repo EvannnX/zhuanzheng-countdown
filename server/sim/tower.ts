@@ -4,7 +4,7 @@ import { liftAt, liftDoorsClose } from '../../shared/hazards.ts';
 import type { ActKind } from '../../shared/protocol.ts';
 import { LOBBY_GATE_Z, TOWER_FACADE_Z, TOWER_LOBBY, dispatchSpawn, liftSpawn, lobbySpawn } from '../../shared/world.ts';
 import type { Station } from '../../shared/world.ts';
-import { activePlayers, patchPlayer, playerList, roll, say } from './state.ts';
+import { patchPlayer, playerList, roll, say } from './state.ts';
 import type { GameState, Player } from './state.ts';
 import { arrive, clockIn, cohortMates, option, teleport } from './travel.ts';
 import type { Option } from './travel.ts';
@@ -19,13 +19,16 @@ const liftCohort = (cycle: number, down: boolean): string => `${down ? 'liftdown
 export const bossCuts = (cycle: number): boolean => cycle % LIFT_BOSS_EVERY === LIFT_BOSS_EVERY - 1;
 export const liftCapacity = (cycle: number): number => (bossCuts(cycle) ? LIFT_BOSS_CAPACITY : LIFT_CAPACITY);
 
-function liftOption(s: GameState, st: Station, down: boolean): Option {
+/** Supervisors squeeze in without taking a place: they never cost an intern the lift. */
+const placesTaken = (s: GameState, cohort: string): number => cohortMates(s, cohort).filter((o) => !o.fired).length;
+
+function liftOption(s: GameState, p: Player, st: Station, down: boolean): Option {
   const lift = liftAt(s.time, down);
   if (!lift.doorsOpen) return option('lift', st.id, `电梯在 ${lift.floor} 楼，每层都停……`, true);
   if (!down && st.id !== `lift${lift.door}`) return option('lift', st.id, `开门的是 ${lift.door + 1} 号梯，快过去`, true);
-  const aboard = cohortMates(s, liftCohort(lift.cycle, down)).length;
+  const aboard = placesTaken(s, liftCohort(lift.cycle, down));
   const capacity = liftCapacity(lift.cycle);
-  if (aboard >= capacity) return option('lift', st.id, bossCuts(lift.cycle) ? '王总监带客户插队，满员了，等下一趟' : '满员了，等下一趟', true);
+  if (aboard >= capacity && !p.fired) return option('lift', st.id, bossCuts(lift.cycle) ? '王总监带客户插队，满员了，等下一趟' : '满员了，等下一趟', true);
   return option('lift', st.id, bossCuts(lift.cycle) ? '王总监插队占了大半部，贴门挤进去' : `挤进电梯（${aboard}/${capacity}）`);
 }
 
@@ -36,10 +39,10 @@ export function towerOptions(s: GameState, p: Player, st: Station): Option[] {
       return p.stage === 'lobby' && !p.badged ? [option('badge', st.id, '刷工牌')] : [];
     case 'liftCall':
       if (p.stage !== 'lobby') return [];
-      return [p.badged ? liftOption(s, st, false) : option('lift', st.id, '先回闸机刷工牌', true)];
+      return [p.badged ? liftOption(s, p, st, false) : option('lift', st.id, '先回闸机刷工牌', true)];
     case 'liftDown':
       if (p.stage !== 'dispatch') return [];
-      return [p.hasSlip ? liftOption(s, st, true) : option('lift', st.id, '先去总监办公室领外派单', true)];
+      return [p.hasSlip ? liftOption(s, p, st, true) : option('lift', st.id, '先去总监办公室领外派单', true)];
     case 'bossdesk':
       return p.stage === 'dispatch' && !p.hasSlip ? [option('slip', st.id, '领外派单')] : [];
     default:
@@ -57,7 +60,7 @@ function enterLift(s: GameState, pid: string, down: boolean): GameState {
   const p = s.players[pid];
   const lift = liftAt(s.time, down);
   const cohort = liftCohort(lift.cycle, down);
-  if (!lift.doorsOpen || cohortMates(s, cohort).length >= liftCapacity(lift.cycle)) return s;
+  if (!lift.doorsOpen || (!p.fired && placesTaken(s, cohort) >= liftCapacity(lift.cycle))) return s;
   const closes = liftDoorsClose(lift.cycle, down);
   const inside = patchPlayer(teleport(s, pid, liftSpawn(p.deskIndex, down)), pid, {
     stage: 'lift',
@@ -87,7 +90,7 @@ export function completeTower(s: GameState, pid: string, act: ActKind, target: s
 
 /** Coming through the revolving door starts the lobby stage; the guard turns back anyone who has not swiped. */
 export function tickLobby(s: GameState): GameState {
-  return activePlayers(s).reduce((acc, p) => {
+  return playerList(s).reduce((acc, p) => {
     if (!inRect(TOWER_LOBBY, p)) return acc;
     if (p.stage === 'plaza' && p.z > TOWER_FACADE_Z + DOOR_DEPTH) {
       return say(patchPlayer(acc, p.id, { stage: 'lobby' }), p.id, '进了大堂。先刷工牌过闸机，再去等电梯', 'alert');
@@ -122,7 +125,7 @@ function stepOut(s: GameState, p: Player): GameState {
 export function tickLifts(s: GameState): GameState {
   return playerList(s).reduce((acc, p0) => {
     const p = acc.players[p0.id];
-    if (p.stage !== 'lift' || p.fired) return acc;
+    if (p.stage !== 'lift') return acc;
     if (acc.time >= p.rideEndsAt) return stepOut(acc, p);
     const due = p.rideStartsAt + ((p.rideTalks + 1) * LIFT_RIDE_SECONDS) / (LIFT_TALKS + 1);
     if (p.rideTalks >= LIFT_TALKS || acc.time < due) return acc;

@@ -33,6 +33,13 @@ const STORY_RULES: readonly Rule[] = [
   rule(/^谁先做满 (\d+) KPI，全员立刻下班结算：第一有奖，垫底记警告。$/, (m) => `The moment someone makes ${m[1]} KPI the day ends for everyone: first place gets a bonus, last place gets a strike.`),
 ];
 
+/** Recruitment film captions carry the new supervisors' names, listed as typed (client/storyRecruit.ts). */
+const listed = (names: string): string => names.split(LIST_SEPARATOR).join(', ');
+const RECRUIT_RULES: readonly Rule[] = [
+  rule(/^(.+) 昨天被劝退了。王总监却把人叫回办公室，递来一块写着“监工”的牌子。$/, (m) => `Fired yesterday: ${listed(m[1])}. Yet Director Wang called them back into his office and held out a badge that reads "Enforcer".`),
+  rule(/^从今天起，(.+) 不挣 KPI，只管盯着昔日的同事。$/, (m) => `From today there is no KPI for ${listed(m[1])}. The only job left: watching former colleagues.`),
+];
+
 /** Shapes shared by many lines; tried last, after every specific rule. */
 const GENERIC_RULES: readonly Rule[] = [
   rule(/^(.+)｜(.+)$/, (m, tr) => m[0].split(SOURCE_SEPARATOR).map(tr).join(PART_SEPARATOR)),
@@ -43,4 +50,4 @@ const GENERIC_RULES: readonly Rule[] = [
   rule(/^([^\p{L}\p{N}]+ )(.+)$/u, (m, tr) => `${m[1]}${tr(m[2])}`),
 ];
 
-export const CLIENT_RULES: readonly Rule[] = [...UI_RULES, ...STORY_RULES, ...GENERIC_RULES];
+export const CLIENT_RULES: readonly Rule[] = [...UI_RULES, ...STORY_RULES, ...RECRUIT_RULES, ...GENERIC_RULES];

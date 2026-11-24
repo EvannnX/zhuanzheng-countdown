@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { CAR_DOOR_XS } from '../../../shared/subwayGeometry.ts';
 import { SEAT_XS, areaById } from '../../../shared/world.ts';
 import { STAFF_LOOKS, makeCharacter } from '../characters.ts';
 import { box, cyl, glass, glow, group, rbox, shiny, textPlane, turn } from '../kit.ts';
@@ -13,7 +14,7 @@ const STEEL_DARK = '#8e959c';
 const SEAT_COLORS = ['#f59e0b', '#fbbf24'];
 const CEILING = 2.25;
 const WINDOW = { sill: 0.95, head: 1.9 };
-const DOOR_XS = [402.2, 409, 415.8];
+const DOOR_XS = CAR_DOOR_XS;
 const DOOR_LEAF = 0.65;
 const DOOR_HEIGHT = 1.95;
 const WALL_INSET = 0.04;
@@ -21,6 +22,8 @@ const POST_WIDTH = 0.3;
 const JAMB_WIDTH = 0.1;
 /** The doors on the platform (north) side really open: client/scene/trainRide.ts owns their leaves and the view outside. */
 export const CAR_DOORS = { xs: DOOR_XS, leaf: DOOR_LEAF, height: DOOR_HEIGHT, wallZ: CAR.z0 + WALL_INSET } as const;
+/** The display hung across the middle of the car: two faces, one towards each end. */
+export const CAR_DISPLAY = { x: MID_X, y: CEILING - 0.16, z: MID_Z, w: 2.6, h: 0.2 } as const;
 const ADS = ['加班？先来一杯', '租房免中介费（假的）', '英语 30 天速成', '今天你对齐了吗', '脱发热线 400-KPI', '周末不上班的公司，招人'];
 const SEAT_PITCH = 0.5;
 
@@ -81,19 +84,13 @@ function endWall(x: number, inward: number): THREE.Object3D[] {
 }
 
 function ceilingAndRails(): THREE.Object3D[] {
-  const sign = (ry: number, x: number): THREE.Mesh => {
-    const m = turn(textPlane('下一站  鲸跃大厦  Next stop: Jingyue Tower', 2.6, 0.2, { bg: '#050505', fg: '#fb923c' }), ry);
-    m.position.set(x, CEILING - 0.16, MID_Z);
-    return m;
-  };
+  // The next-stop display on the black box is drawn live by client/scene/trainRide.ts.
   return [
     box(LENGTH, 0.06, CAR.z1 - CAR.z0, '#e8eaec', MID_X, CEILING + 0.03, MID_Z),
     ...[-0.75, 0.75].map((o) => box(LENGTH - 0.6, 0.03, 0.16, glow('#fbfdf6'), MID_X, CEILING - 0.015, MID_Z + o)),
     ...[-0.62, 0.62].map((o) => turn(cyl(0.02, 0.02, LENGTH - 0.6, shiny(STEEL), MID_X, 1.95, MID_Z + o, 8), 0, 0, Math.PI / 2)),
     ...Array.from({ length: 8 }, (_, i) => [-0.62, 0.62].map((o) => box(0.03, 0.22, 0.012, '#1f2937', CAR.x0 + 1.6 + i * 2.1, 1.83, MID_Z + o))).flat(),
     ...Array.from({ length: 8 }, (_, i) => cyl(0.022, 0.022, CEILING, shiny(STEEL), CAR.x0 + 1.1 + i * 2.25, CEILING / 2, MID_Z + (i % 2 === 0 ? 0.62 : -0.62), 8)),
-    turn(sign(Math.PI / 2, MID_X - 0.03), 0),
-    sign(-Math.PI / 2, MID_X + 0.03),
     box(0.06, 0.26, 2.7, '#050505', MID_X, CEILING - 0.16, MID_Z),
   ];
 }

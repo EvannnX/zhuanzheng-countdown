@@ -4,6 +4,8 @@ export interface SoundBank<L extends string, S extends string> {
   setLoop(id: L, volume: number): void;
   /** Plays an effect once. Ignored if the file has not loaded (or failed to). */
   play(id: S, volume: number): void;
+  /** Fades out whatever is still playing of this effect. */
+  hush(id: S): void;
   setMuted(isMuted: boolean): void;
 }
 
@@ -11,6 +13,8 @@ const AUDIO_DIR = './audio/';
 /** Time constant of volume changes, so nothing clicks on or off. */
 const FADE_SECONDS = 0.35;
 const MUTE_FADE_SECONDS = 0.05;
+/** Quick enough to be gone as a door is stepped through, slow enough not to click. */
+const HUSH_SECONDS = 0.08;
 /** Volume changes smaller than this are not worth rescheduling. */
 const VOLUME_EPSILON = 0.004;
 
@@ -49,6 +53,7 @@ export function createSoundBank<L extends string, S extends string>(
   const wanted = new Map<L, number>();
   const gains = new Map<L, GainNode>();
   const effects = new Map<S, AudioBuffer>();
+  const ringing = new Map<S, Set<GainNode>>();
 
   for (const id of Object.keys(loops) as L[]) {
     void loadBuffer(context, loops[id]).then((buffer) => {
@@ -75,7 +80,14 @@ export function createSoundBank<L extends string, S extends string>(
       const gain = context.createGain();
       gain.gain.value = volume;
       source.connect(gain).connect(master);
+      const live = ringing.get(id) ?? new Set<GainNode>();
+      ringing.set(id, live);
+      live.add(gain);
+      source.addEventListener('ended', () => live.delete(gain));
       source.start();
+    },
+    hush(id) {
+      for (const gain of ringing.get(id) ?? []) gain.gain.setTargetAtTime(0, context.currentTime, HUSH_SECONDS);
     },
     setMuted(isMuted) {
       master.gain.setTargetAtTime(isMuted ? 0 : 1, context.currentTime, MUTE_FADE_SECONDS);

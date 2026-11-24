@@ -65,11 +65,17 @@ export const LIFT_CARS: readonly Rect[] = [
   { x0: 600, z0: 600, x1: 602.8, z1: 602.4 },
   { x0: 610, z0: 600, x1: 612.8, z1: 602.4 },
 ];
-export const areaAt = (p: Vec): AreaId | null => AREAS.find((a) => inRect(a, p))?.id ?? null;
+/** The truck yard on the warehouse's west side, where the shuttle parks. It belongs to the warehouse without being inside the building. */
+/** It starts just east of the subway station's rectangle, which ends at x = 284. */
+export const WAREHOUSE_YARD: Rect = { x0: 285, z0: 600, x1: 300, z1: 624 };
+/** Open ground that counts as part of an area: drawn, lit and policed with it. */
+const ANNEXES: readonly Area[] = [{ id: 'warehouse', name: '外派｜物流仓库', ...WAREHOUSE_YARD }];
+const GROUNDS: readonly Area[] = [...AREAS, ...ANNEXES];
+export const areaAt = (p: Vec): AreaId | null => GROUNDS.find((a) => inRect(a, p))?.id ?? null;
 /** The place a point belongs to, even when it lies outside every footprint (scenery around it). */
 export function nearestArea(p: Vec): AreaId {
   const gap = (a: Area): number => Math.hypot(Math.max(a.x0 - p.x, 0, p.x - a.x1), Math.max(a.z0 - p.z, 0, p.z - a.z1));
-  return AREAS.reduce((best, a) => (gap(a) < gap(best) ? a : best)).id;
+  return GROUNDS.reduce((best, a) => (gap(a) < gap(best) ? a : best)).id;
 }
 export const areaById = (id: AreaId): Area => AREAS.find((a) => a.id === id) as Area;
 export const WALL_HEIGHT = 3;
@@ -123,6 +129,8 @@ export const DOORS: readonly Door[] = [
   // Next to the reception desk, so visitors pass the front desk before entering the office.
   { room: 'lobby', axis: 'z', at: 17, from: 27.5, to: 30.5 },
   { room: 'terrace', axis: 'x', at: 40, from: 14.7, to: 16.3 },
+  // Staff door from the truck yard into the warehouse, between the first two docks.
+  { room: 'warehouse', axis: 'x', at: 300, from: 607.5, to: 609.5 },
 ];
 
 export const RESTROOM_DIVIDER_X = 22;
@@ -163,23 +171,49 @@ export const PLATFORM_EDGE_Z = 606;
 export const CONCOURSE_END_X = 207;
 /** The gap in the concourse's west wall where the stairs from the street come down. */
 export const SUBWAY_STAIRS = { z0: 600.9, z1: 603.7 } as const;
+/** How far west of the station wall the stairwell's side walls run (collision only). */
+const STAIRWELL_DEPTH = 3;
+/** The street stairwell of the home station: walk in between the fences (from the north) to go down. */
+export const STREET_WELL: Rect = { x0: 114.2, x1: 117.8, z0: 637.5, z1: 639.6 };
+const WELL_CHEEK = 1.2;
+const WELL_BACK = 0.2;
+
+const solid = (r: Rect): WallRect => ({ ...r, low: false, hidden: true });
+/** Fences and planters either side of the street stairwell, and the wall at its back. */
+const STREET_WELL_WALLS: readonly WallRect[] = [
+  solid({ x0: STREET_WELL.x0 - WELL_CHEEK, x1: STREET_WELL.x0, z0: STREET_WELL.z0, z1: STREET_WELL.z1 + WELL_BACK }),
+  solid({ x0: STREET_WELL.x1, x1: STREET_WELL.x1 + WELL_CHEEK, z0: STREET_WELL.z0, z1: STREET_WELL.z1 + WELL_BACK }),
+  solid({ x0: STREET_WELL.x0, x1: STREET_WELL.x1, z0: STREET_WELL.z1, z1: STREET_WELL.z1 + WELL_BACK }),
+];
+
+/** Footprint of the lorry parked against the warehouse wall, between the second and third docks. */
+export const YARD_LORRY = { x0: 289.9, z: 615.65, halfWidth: 1.25 } as const;
+/** Where the shuttle stands once it has been parked: nose to the yard's north wall, sliding door towards the warehouse. */
+export const YARD_VAN = { x: 288, z: 604.2 } as const;
 
 export const WALLS: readonly WallRect[] = [
   ...enclose(areaById('home')),
   ...enclose(areaById('street'), true),
+  ...STREET_WELL_WALLS,
   // Subway: same collision as enclose(), but the track-side part of each end wall is not drawn (tunnel mouths).
   ...wallLine('z', 600, SUBWAY_SPAN.x0, SUBWAY_SPAN.x1),
   // Collision only: beyond it are the second track and the opposite platform, which you can see but not reach.
   ...wallLine('z', 610, SUBWAY_SPAN.x0, SUBWAY_SPAN.x1, false, true),
   ...[SUBWAY_SPAN.x0, SUBWAY_SPAN.x1].flatMap((x) => wallLine('x', x, PLATFORM_EDGE_Z, 610, false, true)),
   ...wallLine('x', SUBWAY_SPAN.x1, 600, PLATFORM_EDGE_Z),
-  // West end: the stairwell is drawn open (client/scene/rooms/subwayStairs.ts) but cannot be climbed.
+  // West end: the gap for the stairs is open; walking into it climbs them (the client shuts it where a station has no way out).
   ...wallLine('x', SUBWAY_SPAN.x0, 600, SUBWAY_STAIRS.z0),
-  ...wallLine('x', SUBWAY_SPAN.x0, SUBWAY_STAIRS.z0, SUBWAY_STAIRS.z1, false, true),
+  ...[SUBWAY_STAIRS.z0, SUBWAY_STAIRS.z1].flatMap((z) => wallLine('z', z, SUBWAY_SPAN.x0 - STAIRWELL_DEPTH, SUBWAY_SPAN.x0, false, true)),
+  ...wallLine('x', SUBWAY_SPAN.x0 - STAIRWELL_DEPTH, SUBWAY_STAIRS.z0, SUBWAY_STAIRS.z1, false, true),
   ...wallLine('x', SUBWAY_SPAN.x0, SUBWAY_STAIRS.z1, PLATFORM_EDGE_Z),
   // Collision only: the platform edge is open, as on a real platform.
   ...wallLine('z', PLATFORM_EDGE_Z, SUBWAY_SPAN.x0, SUBWAY_SPAN.x1, true, true),
   ...enclose(areaById('warehouse')),
+  // The yard's chain-link fence and the lorry backed up to the wall: drawn with the yard, solid here.
+  ...wallLine('x', WAREHOUSE_YARD.x0, WAREHOUSE_YARD.z0, WAREHOUSE_YARD.z1, true, true),
+  ...[WAREHOUSE_YARD.z0, WAREHOUSE_YARD.z1].flatMap((z) => wallLine('z', z, WAREHOUSE_YARD.x0, WAREHOUSE_YARD.x1, true, true)),
+  ...[YARD_LORRY.z - YARD_LORRY.halfWidth, YARD_LORRY.z + YARD_LORRY.halfWidth].flatMap((z) => wallLine('z', z, YARD_LORRY.x0, WAREHOUSE_YARD.x1, true, true)),
+  ...wallLine('x', YARD_LORRY.x0, YARD_LORRY.z - YARD_LORRY.halfWidth, YARD_LORRY.z + YARD_LORRY.halfWidth, true, true),
   ...enclose(areaById('train'), true),
   // The avenue and forecourt have invisible edges; the facade leaves a gap for the revolving door.
   ...wallLine('z', 600, 500, 530, false, true),
@@ -327,7 +361,8 @@ const AWAY_PROPS: readonly Prop[] = [
   prop('homePlant', 0.55, 610.4, 0.5, 0.5),
   // street
   prop('pancakeStall', 108, 619.4, 2.4, 1.4),
-  prop('subwayEntrance', 116, 638.6, 6, 2.4, 'n'),
+  // Not solid as a whole: its stairwell is walked into (STREET_WELL_WALLS are the fences around it).
+  prop('subwayEntrance', 116, 638.6, 6, 2.4, 'n', false),
   prop('busStop', 126, 620, 3.4, 1.2),
   // subway platform
   ...spaced(212, SUBWAY_SPAN.x1 - 4, PILLAR_PITCH).map((x) => prop('pillar', x, 602.2, 0.4, 0.4)),
@@ -368,6 +403,7 @@ const AWAY_PROPS: readonly Prop[] = [
   prop('sofa', 338.9, 621.3, 0.9, 2.4, 'w'),
   prop('dispenser', 301, 601, 0.45, 0.45),
   prop('boxes', 302.2, 617, 0.9, 1.2),
+  prop('shuttleVan', YARD_VAN.x, YARD_VAN.z, 2.2, 5.2, 'n'),
 ];
 
 export const PROPS: readonly Prop[] = [
@@ -459,6 +495,7 @@ export type StationType =
   | 'homeDoor'
   | 'pancake'
   | 'subwayGate'
+  | 'subwayExit'
   | 'trainDoor'
   | 'conveyor'
   | 'bay'
@@ -471,6 +508,7 @@ export type StationType =
   | 'liftCall'
   | 'liftDown'
   | 'shuttle'
+  | 'vanTail'
   | 'boxpile';
 
 export interface Station extends Vec {
@@ -508,6 +546,7 @@ const AWAY_STATIONS: readonly Station[] = [
   station('pancake', 'pancake', '煎饼摊', '🥞', 108, 620.9, 108, 619.4),
   station('gate', 'subwayGate', '地铁口', '🚇', 116, 636.6, 116, 638.6),
   ...TRAIN_DOOR_XS.map((x, i) => station(`traindoor${i}`, 'trainDoor', '车门', '🚪', x, 605.2, x, 606)),
+  station('exitstairs', 'subwayExit', '出站楼梯', '🪜', 201.2, 602.3, 200.2, 602.3),
   station('conveyor', 'conveyor', '传送带', '📦', 320, 602.8, 320, 601.3),
   ...BAY_XS.map((x, i) => station(`bay${'ABC'[i]}`, 'bay', `${'ABC'[i]} 区货位`, '🅿️', x, 621.4, x, 623)),
   station('labeldesk', 'labelDesk', '打单台', '🏷️', 337.4, 608.6, 338.6, 608.6),
@@ -520,6 +559,7 @@ const AWAY_STATIONS: readonly Station[] = [
   station('lift12', 'liftDown', '下行电梯', '🛗', 34.5, 26.9, 34.5, 27.7),
   station('shuttle', 'shuttle', '外派班车', '🚐', 523.6, 621.3, 523.6, 619.5),
   station('boxpile', 'boxpile', '纸箱堆', '📦', 303.4, 617, 302.2, 617),
+  station('vantail', 'vanTail', '班车后备箱', '🚐', YARD_VAN.x, 609.3, YARD_VAN.x, 608),
 ];
 
 export const STATIONS: readonly Station[] = [
@@ -576,6 +616,12 @@ export const vanSeat = (seat: number): Spawn => {
   return i < 2 ? { x: 700.6 + i, z: 600.95, yaw: NORTH } : { x: 700.55 + (i % 2) * 1.1, z: 602.3 + (Math.floor(i / 2) - 1) * 1.1, yaw: NORTH };
 };
 export const warehouseSpawn = (index: number): Spawn => ({ x: 301.6 + (index % 4) * 1.1, z: 608.2 + Math.floor((index % DESK_COUNT) / 4) * 1.2, yaw: EAST });
+/** Stepping down from the parked shuttle, by its rear quarter: clear of the forklift lane, facing the warehouse's staff door. */
+export const yardExit = (index: number): Spawn => ({ x: YARD_VAN.x + 1.9, z: 606.3 + (index % 4) * 0.4, yaw: EAST });
+/** Where the crates unloaded from the shuttle stand, behind its tailgate. */
+export const crateSpot = (index: number): Vec => ({ x: YARD_VAN.x - 1 + (index % 3), z: 608 });
+/** Inside the shuttle, the strip of floor in front of the sliding door: walking onto it when parked is getting off. */
+export const VAN_DOORSTEP: Rect = { x0: 701.4, z0: 601.5, x1: 702.2, z1: 602.9 };
 export const FACING_NORTH = NORTH;
 
 export const WAREHOUSE_PATROL: readonly Vec[] = [

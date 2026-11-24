@@ -133,14 +133,15 @@ function running(): THREE.Object3D[] {
   ];
 }
 
-/** Amber LED strip on the platform side and a car number, both readable from the platform. */
+/** Where the destination display sits on the platform side; its face is drawn live (client/scene/metro.ts). */
+export const SIDE_SIGN = { x: 1.95, y: 2.24, z: -(CAR.halfWidth + SKIN / 2) - 0.026, w: 1.1, h: 0.16 } as const;
+
+/** The display's black housing on both sides and a car number, readable from the platform. */
 function sideSigns(): THREE.Object3D[] {
   const out = -(CAR.halfWidth + SKIN / 2);
-  const route = turn(textPlane('⑦ 鲸跃大厦 Downtown', 1.1, 0.16, { bg: '#050505', fg: '#fb923c' }), Math.PI);
-  route.position.set(1.95, 2.24, out - 0.026);
   const number = turn(textPlane('7421', 0.34, 0.12, { bg: '#1e3a8a', fg: '#ffffff' }), Math.PI);
   number.position.set(-2.72, 1.6, out - 0.008);
-  return [box(1.2, 0.22, 0.02, BLACK, 1.95, 2.24, out - 0.01), route, number, box(1.2, 0.22, 0.02, BLACK, -1.95, 2.24, -out + 0.01)];
+  return [box(1.2, 0.22, 0.02, BLACK, 1.95, 2.24, out - 0.01), number, box(1.2, 0.22, 0.02, BLACK, -1.95, 2.24, -out + 0.01)];
 }
 
 /** Everything of a car that never moves relative to it. The platform-side leaves are separate (they slide). */
@@ -180,7 +181,7 @@ export function cabParts(lead: boolean): THREE.Object3D[] {
   const height = CAR.roof - SKIRT_Y;
   const seven = turn(textPlane('7', 0.26, 0.26, { bg: ROUTE, fg: '#ffffff' }), Math.PI / 2);
   seven.position.set(face + 0.062, 1.05, 0);
-  const sign = turn(textPlane(lead ? '鲸跃大厦' : '不载客', 0.9, 0.15, { bg: '#050505', fg: '#fb923c' }), Math.PI / 2);
+  const sign = turn(textPlane(lead ? '7 ｜ G' : '不载客', 0.9, 0.15, { bg: '#050505', fg: '#fb923c' }), Math.PI / 2);
   sign.position.set(face + 0.022, 2.39, 0);
   const lamp = lead ? WARM : '#ef4444';
   return [

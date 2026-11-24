@@ -18,10 +18,11 @@ export const ACT_KINDS = [
   'work', 'deliver', 'fix', 'blame', 'jam', 'sleep', 'stall', 'bench', 'phone', 'snack',
   'eat', 'tamper', 'repair', 'shop', 'steal', 'report', 'bribe', 'summon', 'drop',
   'wash', 'dress', 'breakfast', 'exit', 'pancake', 'enter', 'board', 'stun', 'shove', 'banana', 'assist', 'seat', 'catch', 'badge', 'lift', 'slip', 'drive', 'ride',
+  'honk', 'nag', 'brace', 'navcall', 'getout', 'unload', 'putdown',
 ] as const;
 export type ActKind = (typeof ACT_KINDS)[number];
 
-export type PromptKey = 'E' | 'F' | 'R' | 'Q' | 'G' | 'X' | 'C' | 'V';
+export type PromptKey = 'E' | 'F' | 'R' | 'Q' | 'G' | 'X' | 'C' | 'V' | '←' | '↑' | '→';
 
 export interface Prompt {
   readonly key: PromptKey;
@@ -83,6 +84,66 @@ export type BusyView =
   | { readonly kind: 'minigame'; readonly game: GameKind; readonly token: number; readonly label: string }
   | { readonly kind: 'slack'; readonly mode: SlackMode };
 
+export type VanRole = 'driver' | 'navigator' | 'rider';
+
+/** The shuttle you are riding, as the server has it: every rider gets the same road, the same lean and the same arrival. */
+export interface VanView {
+  readonly x: number;
+  readonly z: number;
+  readonly heading: number;
+  readonly speed: number;
+  /** Where the steering wheel is: -1 full left, 1 full right. */
+  readonly steer: number;
+  /** Room clock at which it pulled away: the lights and the other traffic run on the time since. */
+  readonly startedAt: number;
+  readonly driverId: string;
+  readonly navigatorId: string | null;
+  readonly role: VanRole;
+  /** The sat-nav is driving because the driver is not. */
+  readonly auto: boolean;
+  readonly parked: boolean;
+  /** Stopped by a crash until the other driver has finished shouting. */
+  readonly stalled: boolean;
+  /** The turn the navigator called for junction `node`, if they have. */
+  readonly call: { readonly node: string; readonly dir: 'L' | 'S' | 'R' } | null;
+  /** Boxes in the back: how far they have slid (0..1), how many fell, how many there are. */
+  readonly cargo: { readonly slip: number; readonly dropped: number; readonly total: number };
+}
+
+/** A big crate on the floor or between two interns. */
+export interface CrateView {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+  readonly carried: boolean;
+  /** The two ends being held, when it is carried. */
+  readonly holders: readonly string[];
+  /** How far it leans, -1..1. */
+  readonly tilt: number;
+  readonly dents: number;
+}
+
+/**
+ * A two-person carry in progress. Both partners are sent this very same
+ * object, so their bars can never disagree.
+ */
+export interface CarryView {
+  readonly crateId: string;
+  /** The carriers, in the order of `grips`. A lone carrier (single-player) leaves the second slot empty. */
+  readonly holders: readonly [string, string | null];
+  /** Each carrier's end: 0 is level, beyond ±1 it is slipping. */
+  readonly grips: readonly [number, number];
+  /** 0..1: at 1 the crate hits the floor. */
+  readonly strain: number;
+  /** Share of the way from where it was first picked up to where it is going. */
+  readonly progress: number;
+  /** Station the crate has to reach. */
+  readonly dest: string;
+  /** Metres between the two carriers. */
+  readonly gap: number;
+  readonly reward: number;
+}
+
 export interface YouView {
   readonly id: string;
   readonly energy: number;
@@ -105,9 +166,15 @@ export interface YouView {
   readonly rolling: boolean;
   /** Seconds until the train or lift you stand in shuts its doors and leaves; 0 once it has, or when you are in neither. */
   readonly departIn: number;
+  /** Subway: the station whose platform you are on (stage 'subway') and the train you ride (stage 'train'); see shared/subwayLines.ts. */
+  readonly metro: { readonly stop: number; readonly dir: 'out' | 'back'; readonly run: number };
   /** Punctuality is settled: the morning countdown no longer applies. */
   readonly clockedIn: boolean;
   readonly spawn: { readonly seq: number; readonly x: number; readonly z: number; readonly yaw: number };
+  /** The shuttle being ridden, once it has pulled away. */
+  readonly van: VanView | null;
+  /** The crate being carried, if any. */
+  readonly carry: CarryView | null;
 }
 
 export interface RankRow {
@@ -148,6 +215,10 @@ export interface Snapshot {
   readonly okr: { readonly done: number; readonly goal: number };
   /** The day ends when the best earner of the day reaches `target`. */
   readonly dayGoal: { readonly target: number; readonly best: number; readonly leader: string };
+  /** Players made supervisor overnight, while their recruitment film is due; empty the rest of the time. */
+  readonly recruits: readonly string[];
+  /** Crates lying about or being carried today. */
+  readonly crates: readonly CrateView[];
   readonly you: YouView;
 }
 
@@ -163,6 +234,10 @@ export type Command =
   | { readonly t: 'cancel' }
   | { readonly t: 'mg'; readonly ok: boolean }
   | { readonly t: 'buy'; readonly item: ShopItemId }
+  /** The shuttle driver's wheel and pedals, each -1..1. */
+  | { readonly t: 'drv'; readonly steer: number; readonly gas: number }
+  /** Which way a carrier is pushing their end of the crate. */
+  | { readonly t: 'bal'; readonly dir: -1 | 0 | 1 }
   | { readonly t: 'start' }
   | { readonly t: 'restart' };
 
@@ -180,6 +255,7 @@ const ROOM_CODE = /^\d{4}$/;
 const MAX_TARGET_LENGTH = 40;
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const unit = (v: number): number => Math.min(1, Math.max(-1, v));
 const isStr = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
 
 export function cleanName(raw: string): string {
@@ -216,6 +292,10 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       return { t: m.t };
     case 'mg':
       return typeof m.ok === 'boolean' ? { t: 'mg', ok: m.ok } : null;
+    case 'drv':
+      return isNum(m.steer) && isNum(m.gas) ? { t: 'drv', steer: unit(m.steer), gas: unit(m.gas) } : null;
+    case 'bal':
+      return m.dir === -1 || m.dir === 0 || m.dir === 1 ? { t: 'bal', dir: m.dir } : null;
     case 'buy':
       return SHOP.some((i) => i.id === m.item) ? { t: 'buy', item: m.item as ShopItemId } : null;
     case 'ping':

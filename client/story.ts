@@ -1,12 +1,17 @@
 import type { Snapshot } from '../shared/protocol.ts';
 import type { Point, Shot } from './cutscene.ts';
 import { INTRO } from './storyIntro.ts';
+import { recruitDemo, recruitShots } from './storyRecruit.ts';
 
 /** Every shot is held this much longer than scripted, so the captions can be read. */
 const PACE = 1.35;
 const shot = (from: Point, to: Point, lookFrom: Point, lookTo: Point, seconds: number, text: string): Shot => ({ from, to, lookFrom, lookTo, seconds: seconds * PACE, text });
 
 const NIGHT: Shot = shot([-26, 9, 44], [-18, 15, 38], [20, 6, 14], [20, 9, 14], 4, '18:00，下班时间到了。大楼的灯一盏也没灭。');
+
+const WIPED_OUT_LINE = '没有人撑到最后一天。前台的纸箱，一人一个。';
+/** Every intern was sacked before day five (alone in the room, that takes just one). */
+export const isWipedOut = (snap: Pick<Snapshot, 'ranking'>): boolean => snap.ranking.length > 0 && snap.ranking.every((r) => r.fired);
 
 const WAKE_LINE = '第一天。闹钟响了，合租屋里所有人同时醒来。';
 
@@ -24,7 +29,7 @@ export function storyShots(snap: Snapshot): readonly Shot[] {
   if (snap.phase === 'lobby') return [];
   if (snap.phase === 'intro') return INTRO;
   if (snap.phase === 'summary') return [NIGHT];
-  if (snap.phase === 'final') return [{ ...NIGHT, text: '五天结束了。有人拿到了工牌，有人拿到了纸箱。' }];
+  if (snap.phase === 'final') return [{ ...NIGHT, text: isWipedOut(snap) ? WIPED_OUT_LINE : '五天结束了。有人拿到了工牌，有人拿到了纸箱。' }];
   const me = snap.players.find((p) => p.id === snap.you.id);
   const at: Point = [me?.x ?? 0, 1.2, me?.z ?? 0];
   switch (snap.you.stage) {
@@ -48,14 +53,14 @@ export function storyShots(snap: Snapshot): readonly Shot[] {
     case 'depart':
       return [shot([515, 2.2, 639.2], [515, 1.95, 636.4], [515, 1.4, 630], [515, 1.4, 627], 3, '外派单在手。班车就停在门口——第一个上车的人，负责开车。')];
     case 'van':
-      return [shot([701.1, 1.5, 604.9], [701.1, 1.42, 604], [701.1, 1.25, 600], [701.1, 1.2, 600], 2.8, '外派班车。司机是你同事，导航是甲方发的。')];
+      return [shot([701.1, 1.5, 604.9], [701.1, 1.42, 604], [701.1, 1.25, 600], [701.1, 1.2, 600], 2.8, '外派班车。方向盘在你同事手里，地图在副驾手里，货箱在后排脚边滑。')];
     case 'train':
       return [shot([400.8, 1.9, 601.4], [405, 1.6, 601.4], [417, 1.3, 601.3], [417, 1.3, 601.5], 2.6, '车厢里挤满了同样没睡醒的人。下一站，鲸跃大厦。')];
     case 'subway':
       return [shot([207.6, 2.2, 603.6], [216, 1.8, 604.5], [226, 1.3, 606.6], [226, 1.5, 607.6], 4.6, '早高峰的站台。同一班车上去的人，会在同一刻到站。')];
     default:
       return snap.site === 'warehouse'
-        ? [shot([301.6, 2.6, 603.6], [309.5, 2.2, 610.6], [326, 0.9, 612], [334, 1, 615], 4.8, '甲方的物流仓库。总监也跟来了，就站在你身后。')]
+        ? [shot([297.5, 3.2, 615.5], [294.5, 2.3, 612], [288, 1.2, 605], [299, 1.3, 608.5], 4.8, '甲方的物流仓库。车停进了院子，货还在车尾，总监已经在门里等着了。')]
         : [shot([36, 1.9, 21.5], [29.5, 1.8, 18.2], [24, 1.3, 15.6], [14, 1.2, 15.5], 2.8, '9:00，鲸跃科技。'), shot([18.6, 2.6, 13], [9, 2.1, 9], [4, 1, 4], [3, 1, 3], 3, '新的一天，新的 KPI。排名从现在开始算。')];
   }
 }
@@ -77,10 +82,15 @@ const DEMOS: Record<string, Partial<Snapshot> & { stage?: string }> = {
   warehouse: { phase: 'day', stage: 'work', site: 'warehouse' },
 };
 
+/** The recruitment film, by how many supervisors it introduces at once. */
+const RECRUIT_DEMOS: Record<string, number> = { recruit: 1, recruit2: 2 };
+
 /** `?cine=<name>` previews a cutscene without joining a room (art review only). */
 export function demoShots(name: string): readonly Shot[] {
+  const recruited = RECRUIT_DEMOS[name];
+  if (recruited) return recruitShots(recruitDemo(recruited));
   const demo = DEMOS[name];
   if (!demo) return [];
-  const fake = { day: 1, site: 'office', ...demo, players: [{ id: 'me', x: 4.2, z: 602.2 }], you: { id: 'me', stage: demo.stage ?? 'home' } };
+  const fake = { day: 1, site: 'office', ranking: [], ...demo, players: [{ id: 'me', x: 4.2, z: 602.2 }], you: { id: 'me', stage: demo.stage ?? 'home' } };
   return storyShots(fake as unknown as Snapshot);
 }

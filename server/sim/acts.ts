@@ -28,11 +28,14 @@ import { ITEM_NAMES, SHOP } from '../../shared/tasks.ts';
 import type { GameKind, ShopItemId } from '../../shared/tasks.ts';
 import { stationById } from '../../shared/world.ts';
 import { COMMUTE_INSTANT, completeCommute } from './commute.ts';
+import { standUp } from './subway.ts';
 import { misconduct } from './detection.ts';
 import { dropBanana, shove } from './rivalry.ts';
-import { driveResult } from './van.ts';
+import { balance, grabCrate, joinCarry, putDown, tickCarries } from './carry.ts';
+import { completeVan } from './van.ts';
+import { VAN_ACTS } from './vanRoles.ts';
 import { getPrompts, nearestStation } from './prompts.ts';
-import { countTowardsGoal, helpersAt, liftInProgress, shortOfHands } from './teamwork.ts';
+import { countTowardsGoal, shortOfHands } from './teamwork.ts';
 import { activePlayers, award, patchPlayer, resetTask, roll, say, warn } from './state.ts';
 import type { GameState } from './state.ts';
 import { replaceTask, workOn } from './tasks.ts';
@@ -60,21 +63,11 @@ function completeWork(s: GameState, pid: string, stationId: string): GameState {
   return finishStep(tired, pid, stationId);
 }
 
-/** Pay the interns who helped carry, and let go of their hands. */
-function releaseHelpers(s: GameState, ownerId: string, stationId: string): GameState {
-  const owner = s.players[ownerId];
-  return helpersAt(s, ownerId, stationId).reduce((acc, h) => {
-    const freed = patchPlayer(acc, h.id, { busy: null });
-    return say(award(freed, h.id, ASSIST_REWARD), h.id, `帮 ${owner.name} 抬完了 KPI +${ASSIST_REWARD}`, 'good');
-  }, s);
-}
-
-function finishStep(s0: GameState, pid: string, stationId: string): GameState {
-  const job = workOn(s0.players[pid], stationId);
-  if (!job) return s0;
-  const { task, def, step } = job;
-  const s = (step.crew ?? 1) > 1 ? releaseHelpers(s0, pid, stationId) : s0;
+function finishStep(s: GameState, pid: string, stationId: string): GameState {
   const p = s.players[pid];
+  const job = workOn(p, stationId);
+  if (!job) return s;
+  const { task, def, step } = job;
   const stepsDone = task.step + 1 >= def.steps.length;
   const ownItem = p.carrying?.taskUid === task.uid;
   if (stepsDone && !def.dests) {
@@ -231,6 +224,11 @@ export function startAct(s: GameState, pid: string, act: ActKind, target: string
   const minigame = (game: GameKind): GameState =>
     patchPlayer(s, pid, { busy: { kind: 'minigame', act, target, game, startedAt: s.time } });
 
+  if (VAN_ACTS.includes(act)) return completeVan(s, pid, act, target) ?? s;
+  if (act === 'unload') return grabCrate(s, pid, target);
+  // A second pair of hands starts the carry at once: from here on both partners share one crate and one set of bars.
+  if (act === 'assist') return joinCarry(s, pid, target);
+  if (act === 'putdown') return putDown(s, pid);
   if (isSlackAct(act)) return patchPlayer(s, pid, { busy: { kind: 'slack', mode: act, target, startedAt: s.time } });
   if (INSTANT_ACTS.includes(act) || COMMUTE_INSTANT.includes(act)) return completeAct(s, pid, act, target);
   if (act === 'shop') return s;
@@ -250,7 +248,6 @@ export function finishMinigame(s: GameState, pid: string, ok: boolean): GameStat
   const busy = s.players[pid]?.busy;
   if (busy?.kind !== 'minigame') return s;
   const won = ok && s.time - busy.startedAt >= MINIGAME_MIN_SECONDS;
-  if (busy.act === 'drive') return driveResult(patchPlayer(s, pid, { busy: null }), pid, won);
   if (!won) return patchPlayer(s, pid, { busy: null });
   return completeAct(s, pid, busy.act, busy.target);
 }
@@ -258,7 +255,9 @@ export function finishMinigame(s: GameState, pid: string, ok: boolean): GameStat
 export function cancelBusy(s: GameState, pid: string): GameState {
   const busy = s.players[pid]?.busy;
   // You cannot shake off being knocked down.
-  if (!busy || (busy.kind === 'hold' && busy.act === 'stun')) return s;
+  // Nothing to drop: a movement key gets a seated rider back on their feet.
+  if (!busy) return standUp(s, pid);
+  if (busy.kind === 'hold' && busy.act === 'stun') return s;
   return patchPlayer(s, pid, { busy: null });
 }
 
@@ -275,16 +274,20 @@ export function buy(s: GameState, pid: string, itemId: ShopItemId): GameState {
   return say(paid, pid, `买到了${item.name}`, 'good');
 }
 
-/** Finish every hold whose timer has run out; lifts that are short of hands stand still. */
+/** The carrier's balance keys. */
+export const balanceCrate = (s: GameState, pid: string, dir: -1 | 0 | 1): GameState => balance(s, pid, dir);
+
+/** Finish every hold whose timer has run out; lifts that are short of hands stand still. Then wobble the crates in hand. */
 export function tickHolds(s: GameState, dt: number): GameState {
-  return Object.values(s.players).reduce((acc, p) => {
+  const held = Object.values(s.players).reduce((acc, p) => {
     const busy = acc.players[p.id]?.busy;
     if (busy?.kind !== 'hold') return acc;
-    if (busy.act === 'assist' && !liftInProgress(acc, busy.target)) return patchPlayer(acc, p.id, { busy: null });
-    if (busy.act === 'work' && shortOfHands(acc, p.id)) {
+    // Waiting for a second pair of hands: the clock does not run, so the bar stays empty until the carry starts.
+    if (busy.act === 'unload' || (busy.act === 'work' && shortOfHands(acc, p.id))) {
       return patchPlayer(acc, p.id, { busy: { ...busy, startedAt: busy.startedAt + dt, endsAt: busy.endsAt + dt } });
     }
     if (acc.time < busy.endsAt) return acc;
     return completeAct(acc, p.id, busy.act, busy.target);
   }, s);
+  return tickCarries(held, dt);
 }

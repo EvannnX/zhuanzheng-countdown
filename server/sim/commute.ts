@@ -1,6 +1,4 @@
 import {
-  BOARD_DEPTH,
-  BOARD_HALF_WIDTH,
   BREAKFAST_ENERGY,
   BREAKFAST_SHARE,
   HIT_ENERGY_COST,
@@ -11,27 +9,26 @@ import {
   MAX_ENERGY,
   PANCAKE_ENERGY,
   PLAYER_RADIUS,
-  RIDE_SECONDS,
   SEAT_ENERGY,
 } from '../../shared/constants.ts';
-import { AVENUE, laneHit, trainAt, trainDoorsClose } from '../../shared/hazards.ts';
+import { AVENUE, laneHit } from '../../shared/hazards.ts';
 import type { ActKind } from '../../shared/protocol.ts';
-import { PLATFORM_EDGE_Z, STATIONS, TRAIN_DOOR_XS, areaAt, plazaSpawn, streetSpawn, subwaySpawn, trainSpawn } from '../../shared/world.ts';
+import { areaAt, streetSpawn } from '../../shared/world.ts';
 import type { Station } from '../../shared/world.ts';
 import { activePlayers, award, patchPlayer, playerList, resetTask, say } from './state.ts';
 import type { GameState, Player } from './state.ts';
 import { completeTower, tickLifts, tickLobby, towerOptions } from './tower.ts';
-import { cohortMates, option, teleport } from './travel.ts';
+import { doorHint, seatTaken, takeSeat, tickSubway } from './subway.ts';
+import { option, teleport } from './travel.ts';
 import type { Option } from './travel.ts';
 import { completeVan, tickVans, vanOptions } from './van.ts';
 
 export { arrive } from './travel.ts';
 export { morningTasks } from './morning.ts';
 
+export { seatTaken } from './subway.ts';
+
 export const breakfastPortions = (players: number): number => Math.max(1, Math.ceil(players * BREAKFAST_SHARE));
-/** Seats belong to one train: a later train's riders find them free again. */
-export const seatTaken = (s: GameState, p: Player, seatId: string): boolean =>
-  p.cohort !== null && cohortMates(s, p.cohort).some((o) => o.stage === 'train' && o.seat === seatId);
 
 export const washing = (s: GameState, stationId: string): boolean =>
   activePlayers(s).some((o) => o.busy?.kind === 'hold' && o.busy.act === 'wash' && o.busy.target === stationId);
@@ -52,48 +49,21 @@ export function commuteOptions(s: GameState, p: Player, st: Station): Option[] {
     case 'pancake':
       return p.pancake ? [] : [option('pancake', st.id, '买个煎饼果子（恢复精力）')];
     case 'subwayGate':
-      return [option('enter', st.id, '进地铁站')];
+      // No key gets you into the station: you walk down the stairs.
+      return [];
     case 'trainDoor':
-      return [trainAt(s.time).doorsOpen ? option('board', st.id, '挤上地铁！') : option('board', st.id, '列车还没到站', true)];
+      // Boarding is done on foot too; the line by the door only says what the train is doing.
+      return p.stage === 'subway' ? [option('board', st.id, doorHint(s, p), true)] : [];
     case 'seat':
       if (p.stage !== 'train' || p.seat) return [];
-      return [seatTaken(s, p, st.id) ? option('seat', st.id, '有人坐了', true) : option('seat', st.id, `抢座位（精力 +${SEAT_ENERGY}）`)];
+      if (seatTaken(s, p, st.id)) return [option('seat', st.id, '有人坐了', true)];
+      return [option('seat', st.id, p.seatPaid ? '坐下' : `抢座位（精力 +${SEAT_ENERGY}）`)];
     default:
       return [...towerOptions(s, p, st), ...vanOptions(s, p, st)];
   }
 }
 
 export const COMMUTE_INSTANT: readonly ActKind[] = ['exit', 'enter', 'board', 'seat', 'lift', 'drive', 'ride'];
-
-/** Step into the train that is standing at the platform. Everyone who boards it shares one car and one arrival. */
-function board(s: GameState, pid: string): GameState {
-  const p = s.players[pid];
-  const train = trainAt(s.time);
-  if (!train.doorsOpen) return s;
-  const closes = trainDoorsClose(train.cycle);
-  const aboard = patchPlayer(teleport(s, pid, trainSpawn(p.deskIndex)), pid, {
-    stage: 'train',
-    cohort: `train:${train.cycle}`,
-    rideStartsAt: closes,
-    rideEndsAt: closes + RIDE_SECONDS,
-    seat: null,
-    busy: null,
-  });
-  return say(aboard, pid, '挤上来了！抢个座位回点精力，站稳扶好', 'good');
-}
-
-/** How far in front of the seat back a rider's hips end up. */
-const SEAT_DEPTH = 0.12;
-const nearestSeat = (p: Player): Station | undefined =>
-  STATIONS.filter((st) => st.type === 'seat').sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
-
-function takeSeat(s: GameState, pid: string): GameState {
-  const p = s.players[pid];
-  const st = nearestSeat(p);
-  if (!st || p.seat || seatTaken(s, p, st.id)) return s;
-  const sat = patchPlayer(teleport(s, pid, { x: st.ax, z: st.az + SEAT_DEPTH, yaw: 0 }), pid, { seat: st.id, energy: Math.min(MAX_ENERGY, p.energy + SEAT_ENERGY) });
-  return say(sat, pid, `坐下了，精力 +${SEAT_ENERGY}。到站自动起身`, 'good');
-}
 
 /** Effects of the morning actions. Returns null for acts this module does not own. */
 export function completeCommute(s: GameState, pid: string, act: ActKind, target = ''): GameState | null {
@@ -111,11 +81,7 @@ export function completeCommute(s: GameState, pid: string, act: ActKind, target 
     case 'pancake':
       return say(patchPlayer(s, pid, { pancake: true, energy: Math.min(MAX_ENERGY, p.energy + PANCAKE_ENERGY) }), pid, '煎饼果子加蛋，真香', 'good');
     case 'exit':
-      return say(patchPlayer(teleport(s, pid, streetSpawn(p.deskIndex)), pid, { stage: 'street' }), pid, '冲！过两条马路到地铁口，小心车（空格可以跳）', 'alert');
-    case 'enter':
-      return say(patchPlayer(teleport(s, pid, subwaySpawn(p.deskIndex)), pid, { stage: 'subway' }), pid, '穿过闸机，车门一开就走进去', 'alert');
-    case 'board':
-      return board(s, pid);
+      return say(patchPlayer(teleport(s, pid, streetSpawn(p.deskIndex)), pid, { stage: 'street' }), pid, '冲！过两条马路到地铁口，直接走下楼梯进站（空格可以跳）', 'alert');
     case 'seat':
       return takeSeat(s, pid);
     default:
@@ -123,32 +89,15 @@ export function completeCommute(s: GameState, pid: string, act: ActKind, target 
   }
 }
 
-/** Walking up to an open train door is enough to board: no key press needed. */
-function tickBoarding(s: GameState): GameState {
-  if (!trainAt(s.time).doorsOpen) return s;
-  return activePlayers(s).reduce((acc, p) => {
-    const atDoor = p.z >= PLATFORM_EDGE_Z - BOARD_DEPTH && TRAIN_DOOR_XS.some((x) => Math.abs(p.x - x) <= BOARD_HALF_WIDTH);
-    return p.stage === 'subway' && !p.busy && atDoor ? board(acc, p.id) : acc;
-  }, s);
-}
-
-/** A train's riders all step off together when it pulls in. */
-function tickTrains(s: GameState): GameState {
-  return playerList(s).reduce((acc, p) => {
-    if (p.stage !== 'train' || p.fired || acc.time < p.rideEndsAt) return acc;
-    const out = patchPlayer(teleport(acc, p.id, plazaSpawn(p.deskIndex)), p.id, { stage: 'plaza', seat: null, cohort: null });
-    return say(out, p.id, '到站了！等绿灯过马路，从旋转门进鲸跃大厦', 'alert');
-  }, s);
-}
-
 /** Everything that moves interns along without them pressing a key. */
-export const tickRides = (s: GameState): GameState => tickVans(tickLifts(tickLobby(tickTrains(tickBoarding(s)))));
+export const tickRides = (s: GameState): GameState => tickVans(tickLifts(tickLobby(tickSubway(s))));
 
 const KERB_METERS = PLAYER_RADIUS + 0.4;
 
 /** Anyone standing where a car or forklift is gets knocked flat. */
 export function tickHazards(s: GameState): GameState {
-  return activePlayers(s).reduce((acc, p0) => {
+  // Supervisors walk the same roads: traffic does not spare them either.
+  return playerList(s).reduce((acc, p0) => {
     const p = acc.players[p0.id];
     const area = areaAt(p);
     if ((area !== 'street' && area !== 'warehouse' && area !== 'plaza') || acc.time < p.safeUntil) return acc;

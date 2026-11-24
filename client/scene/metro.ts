@@ -1,9 +1,15 @@
 import * as THREE from 'three';
 import { FAR_TRAIN_PHASE, TRAIN, trainAt } from '../../shared/hazards.ts';
+import { HOME_STOP, destinationOf, platformAt } from '../../shared/subwayLines.ts';
+import type { PlatformState, Visit } from '../../shared/subwayLines.ts';
 import { TRAIN_DOOR_XS } from '../../shared/world.ts';
+import { tr } from '../i18n.ts';
+import { stopLabel, trainKind } from '../subwayText.ts';
+import { drawText, liveSign } from './liveSign.ts';
+import type { PlatformView } from './stationSigns.ts';
 import { fuse } from './fuse.ts';
 import { box, group } from './kit.ts';
-import { CAR, DOOR, cabParts, carShellParts, leafParts, riderParts, riderSetCount } from './metroCar.ts';
+import { CAR, DOOR, SIDE_SIGN, cabParts, carShellParts, leafParts, riderParts, riderSetCount } from './metroCar.ts';
 import { FAR_TRACK } from './rooms/subwayFar.ts';
 import { TRACK_Z, TUNNEL } from './rooms/tunnel.ts';
 
@@ -38,14 +44,20 @@ interface Car {
 
 export interface Metro {
   readonly root: THREE.Group;
-  update(t: number): void;
+  /** `platform` says which station's trains to draw: they all share this one track. */
+  update(t: number, platform: PlatformView): void;
 }
+
+/** A train that does not stop rolls through at this speed, alongside at this moment of the cycle. */
+const PASS_SPEED = 26;
+const PASS_AT = (TRAIN.arrive + TRAIN.open) / 2;
+
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 const smooth = (v: number): number => v * v * (3 - 2 * v);
 
 /**
- * Where the train is drawn. While `trainAt` says it is around, that is the
+ * Where the far-track train is drawn. While `trainAt` says it is around, that is the
  * truth; between trains it keeps rolling at its entry / exit speed so that it
  * comes out of, and disappears into, the dark end of the tunnel instead of popping.
  */
@@ -64,6 +76,40 @@ function doorOpenness(t: number): number {
   if (!state.doorsOpen) return 0;
   const local = t - state.cycle * TRAIN.period;
   return smooth(clamp01(Math.min(local - TRAIN.arrive, TRAIN.open - local) / DOOR_SECONDS));
+}
+
+interface Drawn {
+  readonly train: Visit;
+  readonly offset: number;
+  readonly open: number;
+}
+
+/**
+ * The train to draw at a platform and where: this cycle's while it is pulling in, standing or
+ * just gone; otherwise the next cycle's on its way in. Cycles without a train draw nothing,
+ * and a train that does not stop here rolls straight through.
+ */
+function drawnTrain(p: PlatformState, t: number): Drawn | null {
+  const { here, next, local } = p;
+  if (here && !here.stops) {
+    const offset = PASS_SPEED * (local - PASS_AT);
+    if (offset < TRAIN.travel * 2 || !next?.stops) return { train: here, offset, open: 0 };
+  }
+  const state = trainAt(t);
+  if (here?.stops && state.visible) return { train: here, offset: state.offset, open: doorOpenness(t) };
+  const sinceLeft = local - TRAIN.leave;
+  const untilNext = TRAIN.period - local;
+  const leaving = here?.stops ? { train: here, offset: TRAIN.travel + EXIT_SPEED * sinceLeft, open: 0 } : null;
+  const coming = next?.stops ? { train: next, offset: -TRAIN.travel - ENTRY_SPEED * untilNext, open: 0 } : null;
+  if (leaving && coming) return sinceLeft < untilNext ? leaving : coming;
+  return local >= TRAIN.leave ? (leaving ?? coming) : null;
+}
+
+/** What the display over the doors says: line, kind and where it ends up, or that it is not stopping. */
+function destText(train: Visit): string {
+  if (!train.stops) return tr('不停本站');
+  const to = train.dir === 'back' ? HOME_STOP : destinationOf(train);
+  return `${train.service.line}  ${trainKind(train)}  ${stopLabel(to)}`;
 }
 
 /**
@@ -90,7 +136,7 @@ function rearCab(): THREE.Group {
   return cab;
 }
 
-function buildCars(): Car[] {
+function buildCars(sign?: () => THREE.Mesh): Car[] {
   const shell = fuse(carShellParts());
   const leafPair = [-1, 1].map((side) => fuse(leafParts(-side)));
   const riders = Array.from({ length: riderSetCount }, (_, i) => fuse(riderParts(i)));
@@ -104,7 +150,12 @@ function buildCars(): Car[] {
     });
     const cabs = [...(n === last ? [fuse(cabParts(true), CAR.body / 2)] : []), ...(n === 0 ? [rearCab()] : [])];
     const x = index * CAR_PITCH;
-    const root = group(x, 0, 0, shell.clone(), riders[n % riders.length].clone(), ...leaves.map((l) => l.mesh), ...cabs);
+    const dest = sign ? [sign()] : [];
+    for (const face of dest) {
+      face.position.set(SIDE_SIGN.x, SIDE_SIGN.y, SIDE_SIGN.z);
+      face.rotation.y = Math.PI;
+    }
+    const root = group(x, 0, 0, shell.clone(), riders[n % riders.length].clone(), ...leaves.map((l) => l.mesh), ...cabs, ...dest);
     const opens = TRAIN_DOOR_XS.some((doorX) => Math.abs(doorX - (TRAIN_X + x)) < 0.01);
     return { root, x, leaves, opens };
   });
@@ -117,7 +168,7 @@ const FAR_OVERHANG = CAR.body / 2;
  * The train on the opposite track: the same cars turned round, running the
  * other way and opening onto the far platform. Scenery only, nobody boards it.
  */
-function makeFarTrain(): Metro {
+function makeFarTrain(): { root: THREE.Group; update(t: number): void } {
   const cars = buildCars();
   const train = group(TRAIN_X, 0, FAR_TRACK.z, ...cars.map((c) => c.root));
   train.rotation.y = Math.PI;
@@ -142,7 +193,8 @@ function makeFarTrain(): Metro {
 /** The platform train: hollow cars you can see into, drawn only while inside the modelled tunnel. */
 export function makeMetro(): Metro {
   const far = makeFarTrain();
-  const cars = buildCars();
+  const dest = liveSign(SIDE_SIGN.w, SIDE_SIGN.h);
+  const cars = buildCars(() => dest.plane());
   const train = group(TRAIN_X, 0, 0, ...cars.map((c) => c.root));
   const coming = distantLamps(TUNNEL.x0 + 0.3, '#fff7d6');
   const going = distantLamps(TUNNEL.x1 - 0.3, '#ef4444');
@@ -156,12 +208,18 @@ export function makeMetro(): Metro {
   };
   return {
     root: group(0, 0, 0, group(0, 0, TRACK_Z, train, coming.root, going.root), far.root),
-    update(t) {
+    update(t, platform) {
       far.update(t);
-      const x = TRAIN_X + drawnOffset(t);
+      const drawn = drawnTrain(platformAt(platform.stop, platform.dir, t), t);
+      train.visible = drawn !== null;
+      coming.show(0);
+      going.show(0);
+      if (!drawn) return;
+      const x = TRAIN_X + drawn.offset;
       train.position.x = x;
-      placeCars(x, doorOpenness(t) * DOOR.slide);
+      placeCars(x, drawn.open * DOOR.slide);
       train.visible = cars.some((car) => car.root.visible);
+      dest.show(destText(drawn.train), drawText(destText(drawn.train), { bg: '#050505', fg: '#fb923c' }));
       coming.show(1 - (TUNNEL.x0 - (x + HALF_TRAIN)) / (ENTRY_SPEED * GLOW_SECONDS));
       going.show(1 - (x - HALF_TRAIN - TUNNEL.x1) / (EXIT_SPEED * GLOW_SECONDS));
     },

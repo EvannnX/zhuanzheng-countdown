@@ -9,6 +9,9 @@ export interface Listener {
   readonly airborne: boolean;
   /** 0..1 speed of the train you are riding; loops that are the sound of moving follow it. Absent means full speed. */
   readonly motion?: number;
+  /** The subway platform you stand on, or the train you ride: which trains' sounds are yours to hear. */
+  readonly platform?: { readonly stop: number; readonly dir: 'out' | 'back' };
+  readonly car?: { readonly dir: 'out' | 'back'; readonly run: number };
 }
 
 /**

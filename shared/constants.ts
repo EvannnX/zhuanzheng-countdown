@@ -8,16 +8,18 @@ export const HEARTBEAT_MS = 10_000;
 
 export const TOTAL_DAYS = 5;
 /** Longest a day can last; it normally ends sooner, when somebody hits DAY_KPI_TARGET. */
-export const DAY_SECONDS = 540;
+export const DAY_SECONDS = 600;
 /** KPI earned in one day that sends everyone home. */
 export const DAY_KPI_TARGET = 60;
 /** Random events are spread over this much of the working day. */
 export const EVENT_WINDOW_SECONDS = 220;
-/** The morning rush: wake up at 8:00, work starts at 9:00. */
-export const COMMUTE_SECONDS = 175;
+/** The morning rush: wake up at 8:00, work starts at 9:00. A clean subway ride leaves about half a minute to spare. */
+export const COMMUTE_SECONDS = 240;
 export const SUMMARY_SECONDS = 12;
 /** Length of the opening film every player watches together before day one. */
 export const INTRO_SECONDS = 84;
+/** Length of the film that introduces a newly recruited supervisor; the day's clock starts after it. */
+export const RECRUIT_FILM_SECONDS = 12;
 /** How many of `headcount` interns get a contract at the end. */
 export const promoteQuota = (headcount: number): number => Math.max(1, Math.ceil(headcount / 3));
 export const MAX_PLAYERS = 8;
@@ -121,8 +123,6 @@ export const HOME_ENERGY = 45;
 export const BREAKFAST_ENERGY = 40;
 export const PANCAKE_ENERGY = 25;
 export const BREAKFAST_SHARE = 0.6;
-/** Seconds the train takes once its doors have closed; everyone aboard steps off together. */
-export const RIDE_SECONDS = 8;
 /** How close to an open train door (along the platform, and back from the edge) counts as stepping aboard. */
 export const BOARD_HALF_WIDTH = 0.9;
 export const BOARD_DEPTH = 0.75;
@@ -190,10 +190,63 @@ export const LIFT_RIDE_SECONDS = 7;
 export const LIFT_TALKS = 2;
 /** The shuttle waits this long for stragglers once somebody takes the wheel. */
 export const VAN_WAIT_SECONDS = 8;
-export const VAN_TRIP_SECONDS = 12;
-export const VAN_SHORTCUT_SECONDS = 5;
-export const VAN_DETOUR_SECONDS = 4;
-export const VAN_MAX_DETOURS = 2;
-export const VAN_MIN_REMAINING = 1.5;
 export const VAN_DRIVER_REWARD = 3;
 export const VAN_SEATS = 8;
+/** A clean run from the tower to the warehouse bay takes about this long; slower trips just eat work time. */
+export const VAN_PAR_SECONDS = 75;
+/** However lost the driver gets, the tow truck drops the van in its bay after this long on the road. */
+export const VAN_TOW_SECONDS = 170;
+/** Seconds without any input from the driver before the sat-nav creeps along on its own. */
+export const VAN_AFK_SECONDS = 8;
+/** A wheel nobody has touched for this long is let go of (the driver's connection dropped mid-corner). */
+export const VAN_INPUT_STALE_SECONDS = 1;
+/** The van must stand still in the bay this long to count as parked. */
+export const VAN_PARK_STILL_SECONDS = 0.7;
+export const VAN_PARK_SPEED = 0.4;
+/** How far past a junction a road has to be followed before it counts as the turn taken. */
+export const VAN_TURN_COMMIT_METERS = 14;
+/** Once parked, riders who never get up are walked out after this long. */
+export const VAN_EXIT_SECONDS = 30;
+/** How long everything stands still after rear-ending somebody. */
+export const VAN_CRASH_SECONDS = 2.5;
+/** Kerb scrapes slower than this are not worth a toast. */
+export const VAN_BUMP_SPEED = 3;
+export const VAN_TOAST_GAP_SECONDS = 3;
+export const VAN_RED_FINE = 2;
+export const VAN_CLEAN_BONUS = 2;
+export const VAN_PARK_BONUS = 2;
+export const VAN_NAV_REWARD = 2;
+export const VAN_BRACE_REWARD = 2;
+export const VAN_HONK_COOLDOWN = 4;
+/** Cargo in the back: how hard a corner must be before boxes slide, and how fast they go. */
+export const CARGO_GRIP = 3.4;
+export const CARGO_SLIDE_RATE = 0.13;
+export const CARGO_SETTLE_RATE = 0.04;
+export const CARGO_BUMP_SLIP = 0.25;
+export const CARGO_CRASH_SLIP = 0.5;
+export const CARGO_PUSH = 0.3;
+export const CARGO_PUSH_COOLDOWN = 0.5;
+/** A shove only counts as a save when the boxes had really started to go. */
+export const CARGO_SAVE_FROM = 0.35;
+export const CARGO_AFTER_FALL = 0.3;
+export const MAX_CRATES = 3;
+
+// ---- carrying a crate together ----
+/** Each carrier's grip drifts away from level on its own; Q / E push it back. */
+export const CARRY_INSTABILITY = 1.6;
+export const CARRY_JITTER = 5;
+export const CARRY_WALK_JITTER = 0.5;
+export const CARRY_PUSH = 4.2;
+export const CARRY_DAMPING = 1.4;
+export const CARRY_GRIP_LIMIT = 1.2;
+/** Beyond this the crate is visibly tipping and the strain meter fills. */
+export const CARRY_SAFE = 0.62;
+/** Partners further apart than this are pulling the crate out of each other's hands. */
+export const CARRY_REACH = 3;
+export const CARRY_STRAIN_SECONDS = 1.6;
+export const CARRY_STRAIN_RECOVERY = 0.6;
+export const CARRY_SPEED_FACTOR = 0.62;
+export const CARRY_DELIVER_RANGE = 2.2;
+export const CARRY_DROP_COST = 2;
+export const CARRY_MIN_REWARD = 2;
+export const UNLOAD_REWARD = 6;

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { CONCOURSE_END_X, WALL_HEIGHT, areaById } from '../../../shared/world.ts';
 import { STAFF_LOOKS, makeCharacter } from '../characters.ts';
-import { box, glow, group, rbox, textPlane } from '../kit.ts';
-import { hang, poster } from '../shell.ts';
+import { box, glow, group, rbox } from '../kit.ts';
+import { poster } from '../shell.ts';
 import { every, rails } from './tunnel.ts';
 
 /**
@@ -29,6 +29,10 @@ const SIGN_BLACK = '#111214';
 const DIVIDER_PITCH = 3;
 const COLUMN_PITCH = 6;
 const TABLET_PITCH = 8;
+/** Name tablets on the far wall and heading signs over the far platform: their faces are drawn live (client/scene/stationSigns.ts). */
+export const FAR_TABLETS = { xs: every(X0 + 6, X1 - 2, TABLET_PITCH), z: FAR.back - 0.03, y: 1.8 } as const;
+const FAR_SIGN_XS = every(X0 + 12, X1 - 6, COLUMN_PITCH * 3);
+export const FAR_SIGNS = { xs: FAR_SIGN_XS, z: FAR.edge + 1.57, y: 2.5 } as const;
 const AD_PITCH = 10;
 const TUBE_PITCH = 3.4;
 const WAITING_PITCH = 9;
@@ -62,13 +66,11 @@ function trackAndSlab(): THREE.Object3D[] {
 }
 
 function backWall(): THREE.Object3D[] {
-  const tablet = (x: number): THREE.Mesh => hang(textPlane('鲸 跃 大 厦', 2.4, 0.5, { bg: MOSAIC, fg: '#ffffff', border: GOLD }), 's', FAR.back, x, 1.8, 0.03);
   return [
     box(LENGTH, WALL_HEIGHT, 0.2, TILE, MID_X, WALL_HEIGHT / 2, FAR.back + 0.1),
     box(LENGTH, 0.2, 0.02, MOSAIC, MID_X, 2.42, FAR.back - 0.012),
     ...[2.54, 2.3].map((y) => box(LENGTH, 0.03, 0.02, GOLD, MID_X, y, FAR.back - 0.014)),
     box(LENGTH, 0.14, 0.03, '#3f4348', MID_X, 0.07, FAR.back - 0.015),
-    ...every(X0 + 6, X1 - 2, TABLET_PITCH).map(tablet),
     ...every(X0 + 10, X1 - 2, AD_PITCH).flatMap((x, i) => poster(ADS[i % ADS.length].text, 1.1, 1.5, { bg: ADS[i % ADS.length].bg, fg: ADS[i % ADS.length].fg, border: '#111111' }, 's', FAR.back + 0.09, x, 1.3)),
   ];
 }
@@ -84,15 +86,10 @@ function ceiling(): THREE.Object3D[] {
 }
 
 function columnsAndSigns(): THREE.Object3D[] {
-  const sign = (x: number): THREE.Object3D[] => {
-    const face = textPlane('加班大道方向 Uptown', 2.6, 0.32, { bg: SIGN_BLACK, fg: '#ffffff' });
-    face.rotation.y = Math.PI;
-    face.position.set(x, 2.5, FAR.edge + 1.57);
-    return [box(3, 0.46, 0.06, SIGN_BLACK, x, 2.5, FAR.edge + 1.6), box(3, 0.03, 0.07, '#f8fafc', x, 2.745, FAR.edge + 1.6), face];
-  };
+  const sign = (x: number): THREE.Object3D[] => [box(3, 0.46, 0.06, SIGN_BLACK, x, 2.5, FAR.edge + 1.6), box(3, 0.03, 0.07, '#f8fafc', x, 2.745, FAR.edge + 1.6)];
   return [
     ...every(X0 + 3, X1 - 1, COLUMN_PITCH).flatMap((x) => [box(0.34, WALL_HEIGHT, 0.34, IRON, x, WALL_HEIGHT / 2, FAR.edge + 0.9), box(0.44, 0.14, 0.44, IRON_DARK, x, 0.07, FAR.edge + 0.9)]),
-    ...every(X0 + 12, X1 - 6, COLUMN_PITCH * 3).flatMap(sign),
+    ...FAR_SIGN_XS.flatMap(sign),
     ...every(X0 + 8, X1 - 4, BENCH_PITCH).flatMap((x) => [rbox(2.4, 0.06, 0.5, '#b07a45', x, 0.46, FAR.back - 0.5, 0.02), rbox(2.4, 0.4, 0.05, '#b07a45', x, 0.76, FAR.back - 0.2, 0.02), ...[-1, 1].map((s) => box(0.06, 0.46, 0.46, '#6b4a2b', x + s * 1.1, 0.23, FAR.back - 0.5))]),
   ];
 }

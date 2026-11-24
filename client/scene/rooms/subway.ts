@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CONCOURSE_END_X, TRAIN_DOOR_XS, WALL_HEIGHT, areaById } from '../../../shared/world.ts';
+import { CONCOURSE_END_X, PROPS, TRAIN_DOOR_XS, WALL_HEIGHT, areaById } from '../../../shared/world.ts';
 import { STAFF_LOOKS, makeCharacter } from '../characters.ts';
 import { ball, box, cyl, glass, glow, group, rbox, shiny, textPlane, turn } from '../kit.ts';
 import { DARK, STEEL, at, bin } from '../parts.ts';
-import { hang, poster } from '../shell.ts';
+import { poster } from '../shell.ts';
 import { ceramic } from '../textures.ts';
 import { concourse, serviceGate } from './subwayConcourse.ts';
 import { farSide } from './subwayFar.ts';
@@ -27,6 +27,16 @@ const LENGTH = PLATFORM.x1 - PLATFORM.x0;
 const TILE_METRES = 0.8;
 const EDGE_FROM_X = CONCOURSE_END_X + 0.25;
 
+/** Black overhead signs along the platform: some name where the trains are heading (drawn live), the rest nag. */
+const OVERHEAD_Z = 604.2;
+export const HEADING_SIGNS: readonly { x: number; z: number }[] = [210, 232, 256].map((x) => ({ x, z: OVERHEAD_Z }));
+const RULE_SIGN_XS = [220, 244, 268];
+/** Departure boards hang across the platform, so they read as you walk along it. Their faces are drawn live. */
+export const BOARD_SIZE = { w: 2.6, h: 1, y: 2.36 } as const;
+export const DEPARTURE_BOARDS: readonly { x: number; z: number }[] = [214.5, 227, 239, 251].map((x) => ({ x, z: 603.55 }));
+/** East of this x a street stairwell is the one opposite the tower. */
+const OFFICE_SIDE_X = 300;
+
 /** Cool fluorescent pools along the platform; the lighting rig adds a point light at each. */
 const LIGHT_PITCH = 14;
 export const SUBWAY_LIGHTS: readonly { x: number; z: number }[] = every(STATION.x0 + 6, STATION.x1 - 4, LIGHT_PITCH).map((x) => ({ x, z: 603.2 }));
@@ -39,20 +49,14 @@ function bullet(letter: string, color: string, r: number): THREE.Group {
 }
 
 // ---------------------------------------------------------------- props
-/** Riveted steel column with the station name on a black plate. */
-const pillar: Builder = (w, _d, index) => {
-  const plate = (side: number): THREE.Mesh => {
-    const p = turn(textPlane('鲸跃\n大厦', w - 0.08, 0.34, { bg: SIGN_BLACK, fg: '#ffffff' }), side > 0 ? Math.PI / 2 : -Math.PI / 2);
-    p.position.set(side * (w / 2 + 0.004), 1.85, 0);
-    return p;
-  };
+/** Riveted steel column. Its station-name plates are hung by client/scene/stationSigns.ts: every stop shares this platform. */
+const pillar: Builder = (w) => {
   return [
     ...[-1, 1].map((s) => box(0.04, WALL_HEIGHT, w, IRON, s * (w / 2 - 0.02), WALL_HEIGHT / 2, 0)),
     box(w - 0.08, WALL_HEIGHT, 0.05, IRON, 0, WALL_HEIGHT / 2, 0),
     box(w + 0.08, 0.14, w + 0.08, IRON_DARK, 0, 0.07, 0),
     box(w + 0.08, 0.14, w + 0.08, IRON_DARK, 0, WALL_HEIGHT - 0.09, 0),
     ...[0.5, 1.2, 2.4].flatMap((y) => [-1, 1].flatMap((s) => [-0.1, 0.1].map((z) => ball(0.014, IRON_DARK, s * (w / 2 + 0.002), y, z)))),
-    ...(index % 2 === 0 ? [plate(-1), plate(1)] : [plate(1)]),
   ];
 };
 
@@ -109,7 +113,9 @@ const fareMachine: Builder = (w, d) => [
 ];
 
 /** Street stairwell: iron fence, green globes, a black sign and steps sinking into the dark. */
-const subwayEntrance: Builder = (w, d) => {
+const subwayEntrance: Builder = (w, d, index) => {
+  // The same stairwell stands on the street at home and on the sidewalk across from the tower.
+  const atOffice = (PROPS[index]?.x ?? 0) > OFFICE_SIDE_X;
   const half = 1.8;
   const front = d / 2 - 0.1;
   const steps = 6;
@@ -125,9 +131,9 @@ const subwayEntrance: Builder = (w, d) => {
     ...(lamp ? [cyl(0.1, 0.07, 0.08, IRON_DARK, x, 2.92, z, 10), ball(0.2, glow('#34d399'), x, 3.14, z), ball(0.05, IRON_DARK, x, 3.36, z)] : [ball(0.08, IRON, x, 1.24, z)]),
   ];
   const rail = (x: number): THREE.Object3D[] => [turn(box(0.05, 0.05, 2.4, shiny(STEEL), x, 0.2, 0.05), 0, -0.7), cyl(0.025, 0.025, 0.98, shiny(STEEL), x, 0.49, front - 0.02, 8)];
-  const sign = textPlane('地铁 Subway｜幸福里站', 2.7, 0.34, { bg: SIGN_BLACK, fg: '#ffffff' });
+  const sign = textPlane(atOffice ? '地铁 Subway｜鲸跃大厦站' : '地铁 Subway｜幸福里站', 2.7, 0.34, { bg: SIGN_BLACK, fg: '#ffffff' });
   sign.position.set(0.45, 2.62, front + 0.045);
-  const tablet = textPlane('下行 ↓ 鲸跃大厦方向', 2.6, 0.4, { bg: MOSAIC, fg: '#ffffff', border: GOLD });
+  const tablet = textPlane(atOffice ? '出口 EXIT｜鲸跃大厦' : '下行 ↓ 走下去就是站台', 2.6, 0.4, { bg: MOSAIC, fg: '#ffffff', border: GOLD });
   tablet.position.set(0, 1.95, -d / 2 + 0.22);
   return [
     box(half * 2, 0.02, d - 0.2, '#070708', 0, 0.012, 0),
@@ -146,7 +152,8 @@ const subwayEntrance: Builder = (w, d) => {
     ...post(half, front, true),
     ...post(-half, -front + 0.2, false),
     ...post(half, -front + 0.2, false),
-    ...[-half + 0.1, 0, half - 0.1].flatMap(rail),
+    // No rail down the middle: this is where you walk in.
+    ...[-half + 0.1, half - 0.1].flatMap(rail),
     // black fascia with route bullets, carried by the two lamp posts
     box(half * 2, 0.5, 0.08, SIGN_BLACK, 0, 2.62, front),
     sign,
@@ -174,14 +181,12 @@ function tiledWalls(): THREE.Object3D[] {
     box(0.02, h, depth, color, PLATFORM.x0 + 0.12, y, PLATFORM.z0 + depth / 2),
     box(0.02, h, depth, color, PLATFORM.x1 - 0.12, y, PLATFORM.z0 + depth / 2),
   ];
-  const tablet = (x: number): THREE.Mesh => hang(textPlane('鲸 跃 大 厦', 2.4, 0.5, { bg: MOSAIC, fg: '#ffffff', border: GOLD }), 'n', PLATFORM.z0, x, 1.8, 0.125);
   return [
     wall(LENGTH - 0.2, MID_X, PLATFORM.z0 + 0.112, 0),
     wall(depth, PLATFORM.x1 - 0.112, PLATFORM.z0 + depth / 2, -Math.PI / 2),
     ...band(2.42, 0.2, MOSAIC),
     ...band(2.54, 0.03, GOLD),
     ...band(2.3, 0.03, GOLD),
-    ...every(PLATFORM.x0 + 10, PLATFORM.x1 - 2, 8).map(tablet),
   ];
 }
 
@@ -217,10 +222,10 @@ function platformEdge(): THREE.Object3D[] {
   ];
 }
 
-/** Black overhead sign, readable from both sides. */
-function overhead(x: number, z: number, text: string, bullets: readonly [string, string][]): THREE.Group {
+/** Black overhead sign, readable from both sides. Without `text` its faces are left to client/scene/stationSigns.ts. */
+function overhead(x: number, z: number, text: string | null, bullets: readonly [string, string][]): THREE.Group {
   const side = (flip: boolean): THREE.Group => {
-    const face = textPlane(text, 2.5, 0.32, { bg: SIGN_BLACK, fg: '#ffffff' });
+    const face = text === null ? group(0, 0, 0) : textPlane(text, 2.5, 0.32, { bg: SIGN_BLACK, fg: '#ffffff' });
     face.position.set(0.5, 0, 0.032);
     return turn(group(0, 2.5, 0, face, ...bullets.map(([letter, color], i) => group(-1.5 + i * 0.36, 0, 0.032, bullet(letter, color, 0.15)))), flip ? Math.PI : 0);
   };
@@ -237,25 +242,16 @@ const MORE_ADS: readonly { text: string; bg: string; fg: string }[] = [
 function signage(): THREE.Object3D[] {
   const exit = turn(textPlane('← 出口 EXIT', 1.5, 0.34, { bg: '#b91c1c', fg: '#ffffff' }), Math.PI / 2);
   exit.position.set(206.9, 2.5, 602.5);
-  const board = (ry: number): THREE.Mesh => {
-    const m = turn(textPlane('⑦ 鲸跃大厦   2 分钟\nⒼ 加班大道   延误', 2.2, 0.5, { bg: '#050505', fg: '#fb923c' }), ry);
-    m.position.set(214.5, 2.5, 602.9 + (ry === 0 ? 0.04 : -0.04));
-    return m;
-  };
   const ad = (text: string, x: number, bg: string, fg: string): THREE.Object3D[] => poster(text, 1.1, 1.5, { bg, fg, border: '#111111' }, 'n', PLATFORM.z0, x, 1.4);
   return [
-    overhead(210, 604.2, '鲸跃大厦方向 Downtown', [['7', LINE_7], ['G', LINE_G]]),
-    overhead(220, 604.2, '先下后上｜挤不上等下班', [['7', LINE_7]]),
+    ...HEADING_SIGNS.map((at) => overhead(at.x, at.z, null, [['7', LINE_7], ['G', LINE_G]])),
+    ...RULE_SIGN_XS.map((x, i) => overhead(x, OVERHEAD_Z, i === 0 ? '先下后上｜挤不上等下班' : '看屏幕再上车｜快车不是站站停', [['7', LINE_7]])),
     exit,
-    box(2.3, 0.6, 0.06, '#050505', 214.5, 2.5, 602.9),
-    board(0),
-    board(Math.PI),
-    ...[-1, 1].map((o) => box(0.03, 0.25, 0.03, DARK, 214.5 + o, 2.9, 602.9)),
+    ...DEPARTURE_BOARDS.flatMap((at) => [box(0.08, BOARD_SIZE.h + 0.1, BOARD_SIZE.w + 0.1, '#050505', at.x, BOARD_SIZE.y, at.z), ...[-1, 1].map((o) => box(0.03, WALL_HEIGHT - BOARD_SIZE.y - BOARD_SIZE.h / 2, 0.03, DARK, at.x, (WALL_HEIGHT + BOARD_SIZE.y + BOARD_SIZE.h / 2) / 2, at.z + o * (BOARD_SIZE.w / 2 - 0.2)))]),
     ...ad('年薪百万\n不是梦\n（是梦）', 206.2, '#1e3a8a', '#ffffff'),
     ...ad('租房找我\n押一付三\n离地铁\n步行 40 分钟', 214, '#dc2626', '#fff7d6'),
     ...ad('周末施工\n本线不停\n本站\n班照上', 222, '#fde047', '#111111'),
     ...poster('看到摸鱼 立刻举报\nIf you see something, say something', 2.6, 0.5, { bg: '#111214', fg: '#fbbf24' }, 'e', PLATFORM.x1, 603, 1.6),
-    ...every(232, PLATFORM.x1 - 8, 12).map((x, i) => overhead(x, 604.2, i % 2 === 0 ? '鲸跃大厦方向 Downtown' : '先下后上｜挤不上等下班', [['7', LINE_7], ['G', LINE_G]])),
     ...every(230, PLATFORM.x1 - 4, 8).flatMap((x, i) => ad(MORE_ADS[i % MORE_ADS.length].text, x, MORE_ADS[i % MORE_ADS.length].bg, MORE_ADS[i % MORE_ADS.length].fg)),
     ...poster('禁止进入隧道\nDO NOT ENTER', 0.9, 0.4, { bg: '#b91c1c', fg: '#ffffff' }, 'e', PLATFORM.x1, 605.2, 1.9),
   ];

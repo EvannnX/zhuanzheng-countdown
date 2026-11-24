@@ -1,6 +1,7 @@
 import { TRAIN } from '../shared/hazards.ts';
 import type { AreaId } from '../shared/world.ts';
 import { createSoundBank, type SoundBank } from './soundBank.ts';
+import { HUSHED_ABOARD, carShots, platformShots } from './rideSound.ts';
 import { cuesCrossed, strideAfter, vehicleProximity, type Listener } from './soundCues.ts';
 import {
   DEFAULT_SCENE,
@@ -15,7 +16,6 @@ import {
   SHOT_VOLUMES,
   STEP_SHOTS,
   TRAIN_AREA,
-  TRAIN_CUES,
   FAR_TRAIN_CUES,
   FAR_TRAIN_VOLUME,
   VEHICLE_SOUNDS,
@@ -26,6 +26,9 @@ import {
 } from './soundscapeScenes.ts';
 
 export type { Listener } from './soundCues.ts';
+
+const CAR_AREA: AreaId = 'train';
+const HOME_PLATFORM = { stop: 0, dir: 'out' } as const;
 
 const MUSIC_FADE_PER_SECOND = 0.8;
 
@@ -54,7 +57,7 @@ function fadeMusic(audio: HTMLAudioElement, target: number, dt: number): void {
 }
 
 /** Volume of one ambience loop: the place's own bed plus any vehicle on screen that makes this sound. */
-function loopVolume(id: LoopId, scene: Scene, area: AreaId, listener: Listener | undefined): number {
+export function loopVolume(id: LoopId, scene: Scene, area: AreaId, listener: Listener | undefined): number {
   const bed = (scene.beds[id] ?? 0) * (MOTION_LOOPS.includes(id) ? (listener?.motion ?? 1) : 1);
   if (!listener) return bed;
   return VEHICLE_SOUNDS.filter((v) => v.loop === id && v.area === area).reduce((sum, v) => {
@@ -75,8 +78,14 @@ function playEvents(bank: Bank, before: Memory, area: AreaId, listener: Listener
   if (before.area !== area && (area === LIFT_AREA || before.area === LIFT_AREA)) bank.play('liftDing', SHOT_VOLUMES.liftDing);
   const previous = before.listener;
   if (!listener || !previous) return 0;
+  // Stepping aboard leaves the platform's whoosh behind (client/rideSound.ts has the whole rule).
+  if (area === CAR_AREA && before.area !== CAR_AREA) for (const sound of HUSHED_ABOARD) bank.hush(sound);
+  if (area === CAR_AREA && listener.car) {
+    for (const sound of carShots(listener.car.dir, listener.car.run, previous.time, listener.time)) bank.play(sound, SHOT_VOLUMES[sound]);
+  }
   if (area === TRAIN_AREA) {
-    for (const sound of cuesCrossed(TRAIN_CUES, TRAIN.period, previous.time, listener.time)) bank.play(sound, SHOT_VOLUMES[sound]);
+    const platform = listener.platform ?? HOME_PLATFORM;
+    for (const sound of platformShots(platform.stop, platform.dir, previous.time, listener.time)) bank.play(sound, SHOT_VOLUMES[sound]);
     for (const sound of cuesCrossed(FAR_TRAIN_CUES, TRAIN.period, previous.time, listener.time)) bank.play(sound, SHOT_VOLUMES[sound] * FAR_TRAIN_VOLUME);
   }
   const step = STEP_SHOTS[Math.floor(Math.random() * STEP_SHOTS.length)] as ShotId;

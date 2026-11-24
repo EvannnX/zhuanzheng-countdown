@@ -3,7 +3,7 @@ import { PLAYER_RADIUS } from '../shared/constants.ts';
 import { angleDiff, inCone, resolveCircle, segmentHitsRect } from '../shared/geometry.ts';
 import { findPath, isWalkable } from '../shared/nav.ts';
 import { parseClientMsg } from '../shared/protocol.ts';
-import { COLLIDERS, DRILL_POINTS, MEETING_POINTS, NPC_START, PATROL, STATIONS, WAREHOUSE_BOSS_START, WAREHOUSE_PATROL, roomAt } from '../shared/world.ts';
+import { COLLIDERS, DRILL_POINTS, MEETING_POINTS, NPC_START, PATROL, STATIONS, WAREHOUSE_BOSS_START, WAREHOUSE_PATROL, areaAt, roomAt } from '../shared/world.ts';
 
 describe('geometry', () => {
   const wall = { x0: 0, x1: 10, z0: 4.9, z1: 5.1 };
@@ -35,7 +35,8 @@ describe('geometry', () => {
 describe('world', () => {
   test('every station standing spot is inside a room and not inside furniture', () => {
     for (const st of STATIONS) {
-      expect(roomAt(st), st.id).not.toBeNull();
+      // The shuttle's tailgate stands in the warehouse yard: open ground, part of the area but of no room.
+      expect(roomAt(st) ?? areaAt(st), st.id).not.toBeNull();
       const pushed = resolveCircle(st, 0.2, COLLIDERS);
       expect(Math.hypot(pushed.x - st.x, pushed.z - st.z), st.id).toBeLessThan(0.01);
     }

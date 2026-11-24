@@ -215,17 +215,25 @@ describe('teamwork', () => {
     s = at(s, 'p2', 'locker');
     expect(getPrompts(s, s.players.p2).some((q) => q.act === 'assist')).toBe(true);
 
-    s = run(applyCommand(s, 'p2', { t: 'act', act: 'assist', target: 'locker' }), 4.4);
+    s = applyCommand(s, 'p2', { t: 'act', act: 'assist', target: 'locker' });
 
-    expect(s.players.p1.carrying?.kind).toBe('parcel');
+    // The lift is instant: from here the two of them carry one crate together.
+    expect(s.players.p1.busy).toBeNull();
     expect(s.players.p2.busy).toBeNull();
+    expect(s.crates).toHaveLength(1);
+    expect(s.crates[0].hold).toMatchObject({ a: 'p1', b: 'p2' });
+
+    // Set down at the printer, it pays the owner the task and the helper the assist.
+    s = run(at(at(s, 'p1', 'printer'), 'p2', 'printer'), 0.2);
+    expect(s.crates).toHaveLength(0);
     expect(s.players.p2.kpi).toBe(ASSIST_REWARD);
+    expect(s.players.p1.kpi).toBeGreaterThan(ASSIST_REWARD);
   });
 
-  test('a helper is let go when the lifter walks away', () => {
-    let s = run(applyCommand(at(run(lifting(), 1), 'p2', 'locker'), 'p2', { t: 'act', act: 'assist', target: 'locker' }), 0.5);
-    s = run(applyCommand(s, 'p1', { t: 'cancel' }), 0.2);
-    expect(s.players.p2.busy).toBeNull();
+  test('nobody can lend a hand once the lifter has walked away', () => {
+    const s = run(applyCommand(at(run(lifting(), 1), 'p2', 'locker'), 'p1', { t: 'cancel' }), 0.2);
+    expect(getPrompts(s, s.players.p2).some((q) => q.act === 'assist')).toBe(false);
+    expect(applyCommand(s, 'p2', { t: 'act', act: 'assist', target: 'locker' }).crates).toHaveLength(0);
   });
 
   test('reaching the department goal pays everyone, missing it docks everyone', () => {
@@ -349,21 +357,15 @@ describe('morning rush', () => {
   test('leaving home, the street and the platform lead to work; pajamas cost KPI', () => {
     let s = applyCommand(at(morning(), 'p1', 'homedoor'), 'p1', { t: 'act', act: 'exit', target: 'homedoor' });
     expect(s.players.p1.stage).toBe('street');
-    s = applyCommand(at(s, 'p1', 'gate'), 'p1', { t: 'act', act: 'enter', target: 'gate' });
+    // No key at the subway entrance: the station is entered by walking down its stairs.
+    expect(getPrompts(at(s, 'p1', 'gate'), at(s, 'p1', 'gate').players.p1).some((q) => q.act === 'enter')).toBe(false);
+    s = step(patchPlayer(s, 'p1', { x: 116, z: 638.8, movedAt: s.time, safeUntil: 1e9 }), 0.05);
     expect(s.players.p1.stage).toBe('subway');
-    s = at({ ...s, time: 16 * 100 + 4 }, 'p1', 'traindoor0');
-    s = applyCommand(patchPlayer(s, 'p1', { kpi: 20 }), 'p1', { t: 'act', act: 'board', target: 'traindoor0' });
-    expect(s.players.p1.stage).toBe('train');
+    s = patchPlayer(s, 'p1', { kpi: 20 });
     s = arrive(s, 'p1');
     expect(s.players.p1.stage).toBe('work');
     expect(s.players.p1.tasks).toHaveLength(TASK_SLOTS);
     expect(s.players.p1.kpi).toBeLessThan(20);
-  });
-
-  test('boarding does not shut the doors on the next intern', () => {
-    let s = at(at({ ...morning(), time: 16 * 100 + 4 }, 'p1', 'traindoor0'), 'p2', 'traindoor0');
-    s = applyCommand(s, 'p1', { t: 'act', act: 'board', target: 'traindoor0' });
-    expect(getPrompts(s, s.players.p2).find((p) => p.act === 'board')?.disabled).toBe(false);
   });
 
   test('standing in traffic knocks you back to the kerb', () => {

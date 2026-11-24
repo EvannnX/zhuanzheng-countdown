@@ -44,6 +44,7 @@ const TOAST_RULES: readonly Rule[] = [
   rule(/^(.+) 踩到 (.+) 的香蕉皮，摔了个四脚朝天$/, (m) => `${m[1]} slipped on a banana peel from ${player(m[2])} and went flying`),
   rule(/^今日 KPI 冠军：(.+)，奖励 \+(\d+)$/, (m) => `Today's KPI champion: ${m[1]}. Bonus +${m[2]}`),
   rule(/^末位警告：(.+) 今天 KPI 垫底$/, (m) => `Bottom-rank strike: ${m[1]} has the lowest KPI today`),
+  rule(/^(.+) 被劝退了$/, (m) => `${m[1]} was fired`),
   rule(/^(.+) 被劝退了，被王总返聘成了监工：现在轮到他抓别人摸鱼$/, (m) => `${m[1]} was fired, then rehired by Director Wang as an enforcer: now it is their turn to catch slackers`),
   rule(/^第 (\d+) 天 8:00 闹钟响了！(.+)，9:00 前必须到岗$/, (m, tr) => `Day ${m[1]}, 8:00. The alarm goes off! ${tr(m[2])} and clock in by 9:00`),
   rule(/^今天新增业务：(.+)$/, (m, tr) => `New work today: ${m[1].split(LIST_SEPARATOR).map(tr).join(', ')}`),

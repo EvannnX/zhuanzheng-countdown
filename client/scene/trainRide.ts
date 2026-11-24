@@ -1,9 +1,15 @@
 import * as THREE from 'three';
+import { TRAIN } from '../../shared/hazards.ts';
+import type { Ride } from '../../shared/subwayLines.ts';
 import { WALL_HEIGHT, areaById } from '../../shared/world.ts';
+import { getLang, tr } from '../i18n.ts';
+import { stopLabel } from '../subwayText.ts';
+import { drawText, liveSign } from './liveSign.ts';
+import type { LiveSign } from './liveSign.ts';
 import { STAFF_LOOKS, makeCharacter } from './characters.ts';
 import { fuse } from './fuse.ts';
-import { box, glass, glow, group, rbox, shiny, textPlane } from './kit.ts';
-import { CAR_DOORS } from './rooms/train.ts';
+import { box, glass, glow, group, rbox, shiny } from './kit.ts';
+import { CAR_DISPLAY, CAR_DOORS } from './rooms/train.ts';
 import { ceramic } from './textures.ts';
 
 const CAR = areaById('train');
@@ -16,9 +22,8 @@ const PLATFORM_MID_Z = (STATION.edgeZ + STATION.wallZ) / 2;
 /** Tunnel wall faces either side of the car once it has left the station. */
 const TUNNEL_NORTH_Z = CAR.z0 - 0.86;
 const TUNNEL_SOUTH_Z = CAR.z1 + 0.81;
-const TUNNEL_LENGTH = 90;
-/** The station stops sliding once the tunnel wall behind it covers the whole car; the lamps keep going. */
-const MAX_SLIDE = STATION.x1 - CAR.x0 + 12;
+/** Dark wall modelled either side of the station: longer than the furthest the station ever slides. */
+const TUNNEL_LENGTH = 130;
 const COLUMN_PITCH = 6.8;
 const COLUMN_FIRST_X = CAR_DOORS.xs[0] - COLUMN_PITCH / 2 - COLUMN_PITCH * 3;
 const DIVIDER_PITCH = 3;
@@ -26,11 +31,8 @@ const TABLET_PITCH = 8;
 const TUBE_PITCH = 3.4;
 const TILE_METRES = 0.8;
 
-const CRUISE_SPEED = 16;
-/** Seconds the train takes to reach cruising speed after the doors shut. */
-const ACCELERATE_SECONDS = 3.5;
-/** The leaves start to close this long before departure. */
-const DOOR_CLOSE_SECONDS = 1.4;
+/** Seconds the leaves take to slide, inside the window in which the doors count as open (the platform's view agrees). */
+const DOOR_SECONDS = 0.7;
 const DOOR_SLIDE = CAR_DOORS.leaf - 0.05;
 const LAMP_PITCH = 6;
 const LAMP_COUNT = 10;
@@ -43,21 +45,13 @@ const IRON_DARK = '#17453a';
 const MOSAIC = '#1f4f8f';
 const GOLD = '#c8a24a';
 const SOOT = '#050506';
-const STATION_NAME = '鲸 跃 大 厦';
-
-/** What the server says about the vehicle you are standing in. */
-export interface RideState {
-  readonly rolling: boolean;
-  /** Seconds until the doors shut and the train leaves. */
-  readonly departIn: number;
-}
+const TABLET_SIZE = { w: 2.4, h: 0.5 } as const;
+const DISPLAY_GAP = 0.035;
 
 export interface TrainRide {
   readonly root: THREE.Group;
-  /** Call every frame; `isAboard` says whether the car is the place being drawn. */
-  update(dt: number, isAboard: boolean, ride: RideState): void;
-  /** 0 standing at the platform … 1 at full speed: how hard the car should sway and rumble. */
-  motion(): number;
+  /** Call every frame; `ride` is the timetable's word on the train being ridden, or null when not aboard. */
+  update(ride: Ride | null): void;
 }
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
@@ -74,9 +68,9 @@ function tiledWall(): THREE.Mesh {
 }
 
 /** Floor, warning strip, tiled back wall with the station name, ceiling and lights. */
-function platformShell(): THREE.Object3D[] {
+function platformShell(name: LiveSign): THREE.Object3D[] {
   const tablet = (x: number): THREE.Mesh => {
-    const plate = textPlane(STATION_NAME, 2.4, 0.5, { bg: MOSAIC, fg: '#ffffff', border: GOLD });
+    const plate = name.plane();
     plate.position.set(x, 1.5, STATION.wallZ + 0.03);
     return plate;
   };
@@ -113,12 +107,13 @@ function platformFurniture(): THREE.Object3D[] {
   ];
 }
 
-/** Dark walls that take over from the station: the bore ahead on the platform side, the divider columns on the other. */
+/** Dark walls that take over from the station at both ends: the bore on the platform side, the divider columns on the other. */
 function tunnelWalls(): THREE.Object3D[] {
-  const boreMid = STATION.x1 + TUNNEL_LENGTH / 2;
+  const bore = (mid: number): THREE.Mesh => box(TUNNEL_LENGTH, WALL_HEIGHT, 0.1, glow(SOOT), mid, WALL_HEIGHT / 2, TUNNEL_NORTH_Z - 0.05);
   return [
-    box(TUNNEL_LENGTH, WALL_HEIGHT, 0.1, glow(SOOT), boreMid, WALL_HEIGHT / 2, TUNNEL_NORTH_Z - 0.05),
-    box(0.4, WALL_HEIGHT, 0.5, glow(IRON_DARK), STATION.x1 + 0.2, WALL_HEIGHT / 2, TUNNEL_NORTH_Z - 0.2),
+    bore(STATION.x1 + TUNNEL_LENGTH / 2),
+    bore(STATION.x0 - TUNNEL_LENGTH / 2),
+    ...[STATION.x0 - 0.2, STATION.x1 + 0.2].map((x) => box(0.4, WALL_HEIGHT, 0.5, glow(IRON_DARK), x, WALL_HEIGHT / 2, TUNNEL_NORTH_Z - 0.2)),
     ...every(STATION.x0, STATION.x1, DIVIDER_PITCH).map((x) => box(0.26, WALL_HEIGHT, 0.22, glow('#2a7a62'), x, WALL_HEIGHT / 2, TUNNEL_SOUTH_Z - 0.3)),
   ];
 }
@@ -159,51 +154,62 @@ function doorLeaves(): Leaf[] {
   );
 }
 
-/** Speed after `dt` seconds of pulling away (or of standing still). */
-function nextSpeed(speed: number, rolling: boolean, dt: number): number {
-  if (!rolling) return 0;
-  return Math.min(CRUISE_SPEED, speed + (CRUISE_SPEED / ACCELERATE_SECONDS) * dt);
+/** 0 shut … 1 open, from how long the doors have been open and how soon they shut. */
+function doorOpenness(ride: Ride): number {
+  if (!ride.doorsOpen) return 0;
+  const sinceOpen = TRAIN.open - TRAIN.arrive - ride.closesIn;
+  return smooth(clamp01(Math.min(sinceOpen, ride.closesIn) / DOOR_SECONDS));
+}
+
+const tabletText = (station: number): string => (getLang() === 'zh' ? [...stopLabel(station)].join(' ') : stopLabel(station));
+const displayText = (ride: Ride): string => `${tr(ride.doorsOpen ? '本站' : '下一站')}  ${stopLabel(ride.nextStop)}`;
+
+/** The next-stop display across the middle of the car, one face towards each end. */
+function carDisplay(sign: LiveSign): THREE.Mesh[] {
+  return [-1, 1].map((side) => {
+    const face = sign.plane();
+    face.position.set(CAR_DISPLAY.x + side * DISPLAY_GAP, CAR_DISPLAY.y, CAR_DISPLAY.z);
+    face.rotation.y = (side * Math.PI) / 2;
+    return face;
+  });
 }
 
 /**
- * The view from inside the metro car. Until the ride starts the car stands at the
- * platform with its doors open; then the doors shut, the station slides away and
- * tunnel lamps streak past, slowly at first.
+ * The view from inside the metro car, driven entirely by the timetable: the
+ * station outside slides away as the train pulls out, tunnel lamps streak past,
+ * and the next station (with its own name on the wall) slides in and stops.
  */
 export function makeTrainRide(): TrainRide {
-  const station = fuse([...platformShell(), ...platformFurniture(), ...tunnelWalls()]);
+  const name = liveSign(TABLET_SIZE.w, TABLET_SIZE.h);
+  const display = liveSign(CAR_DISPLAY.w, CAR_DISPLAY.h);
+  const station = fuse([...platformShell(name), ...platformFurniture(), ...tunnelWalls()]);
   const passing = Array.from({ length: LAMP_COUNT }, (_, i) => passingUnit(i));
   const leaves = doorLeaves();
-  const root = group(0, 0, 0, station, ...passing.map((p) => p.root), ...leaves.map((l) => l.mesh));
+  const root = group(0, 0, 0, station, ...passing.map((p) => p.root), ...leaves.map((l) => l.mesh), ...carDisplay(display));
   root.visible = false;
-  let speed = 0;
-  let travelled = 0;
 
-  const place = (open: number): void => {
-    const slide = Math.min(travelled, MAX_SLIDE);
-    station.position.x = -slide;
-    const tunnelFrom = STATION.x1 - slide;
+  const place = (ride: Ride): void => {
+    station.position.x = -ride.offset;
+    const from = STATION.x0 - ride.offset;
+    const to = STATION.x1 - ride.offset;
     for (const unit of passing) {
-      const x = LAMP_START_X + wrap(unit.offset - travelled, LAMP_LOOP);
+      const x = LAMP_START_X + wrap(unit.offset - ride.travelled, LAMP_LOOP);
       unit.root.position.x = x;
-      unit.root.visible = x >= tunnelFrom;
+      // Lamps only show where there is tunnel, not where the platform is.
+      unit.root.visible = x >= to || x + LAMP_PITCH <= from;
     }
+    const open = doorOpenness(ride);
     for (const leaf of leaves) leaf.mesh.position.x = leaf.home + leaf.side * open * DOOR_SLIDE;
   };
 
   return {
     root,
-    update(dt, isAboard, ride) {
-      root.visible = isAboard;
-      if (!isAboard) {
-        speed = 0;
-        travelled = 0;
-        return;
-      }
-      speed = nextSpeed(speed, ride.rolling, dt);
-      travelled += speed * dt;
-      place(ride.rolling ? 0 : smooth(clamp01(ride.departIn / DOOR_CLOSE_SECONDS)));
+    update(ride) {
+      root.visible = ride !== null;
+      if (!ride) return;
+      place(ride);
+      name.show(tabletText(ride.near), drawText(tabletText(ride.near), { bg: MOSAIC, fg: '#ffffff', border: GOLD }));
+      display.show(displayText(ride), drawText(displayText(ride), { bg: '#050505', fg: '#fb923c' }));
     },
-    motion: () => speed / CRUISE_SPEED,
   };
 }

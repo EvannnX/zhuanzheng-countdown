@@ -7,6 +7,7 @@ import { box, cyl, glass, group, pick, rbox, shiny, textPlane, turn } from '../k
 import { anchorTo, decoCrown, suspensionBridge, waterTower } from '../skyline.ts';
 import { facade, seeded } from '../textures.ts';
 import { rowHouse } from '../texturesNyc.ts';
+import { yardParts } from './warehouseYard.ts';
 
 /** What the dock doors open onto: a quay, the river and a bridge to the east; a truck yard and brick blocks to the west. */
 
@@ -21,6 +22,8 @@ const BRIDGE = { x: 380, z: 760, length: 412, deck: 14, tower: 60, heading: 0.68
 const CONTAINER = { length: 6.06, height: 2.6, width: 2.44 };
 const CONTAINER_TONES = ['#9b3b2a', '#2f5f8a', '#3f7d4e', '#c08a2e'];
 const IRON = '#1c1c1e';
+/** Trailer length of the lorry in the yard: its cab ends where shared/world.ts says its footprint does. */
+const YARD_LORRY_LENGTH = 6;
 
 /** Corrugated shipping container, long side along x. */
 function container(tone: string): THREE.Group {
@@ -72,7 +75,7 @@ function east(): THREE.Object3D[] {
 }
 
 /** Articulated lorry backed up between the dock lanes, rear doors towards the warehouse (+x). */
-function lorry(length: number, tone: string, cab: string): THREE.Group {
+export function lorry(length: number, tone: string, cab: string): THREE.Group {
   const logo = textPlane('WHALE JUMP 鲸跃物流', length * 0.62, 0.7, { bg: tone, fg: '#1e3a8a', lit: false });
   logo.position.set(-length / 2, 2.5, 1.262);
   const wheel = (x: number, z: number): THREE.Mesh => turn(cyl(0.5, 0.5, 0.3, IRON, x, 0.5, z, 14), 0, Math.PI / 2);
@@ -102,8 +105,10 @@ function west(): THREE.Object3D[] {
   return [
     box(60, 0.2, 80, '#4a4c50', AREA.x0 - 30.1, -0.105, MID_Z),
     ...LANE_ZS.flatMap((z) => [-0.9, 0.9].map((o) => box(8, 0.006, 0.12, '#facc15', AREA.x0 - 4.2, 0.001, z + o))),
-    group(AREA.x0 - 1.2, 0, gaps[0], lorry(11, '#ece8df', '#1e3a8a')),
-    group(AREA.x0 - 1.4, 0, gaps[1], lorry(6.5, '#f7c600', '#f7c600')),
+    // The long lorry waits outside the yard's north wall; the staff door is where it used to back up.
+    group(AREA.x0 - 1.2, 0, AREA.z0 - 3.6, lorry(11, '#ece8df', '#1e3a8a')),
+    group(AREA.x0 - 1.4, 0, gaps[1], lorry(YARD_LORRY_LENGTH, '#f7c600', '#f7c600')),
+    ...yardParts(false),
     // chain-link fence along the far side of the yard
     box(0.02, 2.2, 80, glass('#9ca3af', 0.28), 272, 1.1, MID_Z),
     box(0.05, 0.05, 80, shiny('#6b7280'), 272, 2.2, MID_Z),

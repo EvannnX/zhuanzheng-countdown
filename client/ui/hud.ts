@@ -2,6 +2,7 @@ import { MAX_WARNINGS, REPAIRS_NEEDED, promoteQuota } from '../../shared/constan
 import type { EventKind, RankRow, Snapshot, TaskView, Tone, Stage } from '../../shared/protocol.ts';
 import { SHOP } from '../../shared/tasks.ts';
 import { tr } from '../i18n.ts';
+import { createCountdown } from './countdown.ts';
 import { byId, h, raw, setChildren } from './dom.ts';
 
 const TOAST_MS = 4500;
@@ -106,6 +107,8 @@ function stepPips(t: TaskView): HTMLElement[] {
   return [h('div', 'pips', ...Array.from({ length: t.steps }, (_, i) => h('i', i < (t.step ?? 0) ? 'on' : i === (t.step ?? 0) ? 'now' : '')))];
 }
 
+const taskRow = (t: TaskView): HTMLElement => h('div', `task${t.done ? ' done' : ''}`, h('b', '', `${t.done ? '✔ ' : ''}${t.title}`, h('em', '', t.reward ?? `+${t.kpi}`)), ...stepPips(t), h('span', '', t.text));
+
 function goalRow(snap: Snapshot): HTMLElement {
   const fill = h('i', 'race');
   fill.style.width = `${Math.min(1, snap.dayGoal.best / snap.dayGoal.target) * 100}%`;
@@ -136,6 +139,7 @@ export function createHud(): Hud {
     panel: byId('panel'),
     lockhint: byId('lockhint'),
   };
+  const countdown = createCountdown(el.clock);
   const exposureFill = el.exposure.querySelector('i') as HTMLElement;
 
   return {
@@ -147,6 +151,7 @@ export function createHud(): Hud {
       const me = snap.players.find((p) => p.id === snap.you.id);
       const you = snap.you;
       el.clock.textContent = tr(clockText(snap));
+      countdown.update(snap);
       el.kpi.textContent = String(me?.kpi ?? 0);
       el.energy.style.width = `${you.energy}%`;
       el.energy.className = you.energy <= LOW_ENERGY ? 'low' : '';
@@ -158,13 +163,16 @@ export function createHud(): Hud {
       el.tasks.hidden = !playing;
       el.rank.hidden = !playing;
       if (playing) setChildren(el.rank, liveRank(snap));
-      if (me?.fired) {
+      if (me?.fired && you.stage !== 'work') {
+        // On the way in a supervisor follows the same route, minus the chores.
+        setChildren(el.tasks, [h('h3', '', '🕶️ 去公司上岗监工'), h('div', 'task', h('span', '', '和大家走同一条路去公司。监工不算迟到，也拿不到 KPI。')), ...you.tasks.map(taskRow)]);
+      } else if (me?.fired) {
         setChildren(el.tasks, [h('h3', '', '🕶️ 王总的监工'), h('div', 'task', h('span', '', '你被劝退后让王总返聘成了监工，拿不到 KPI 了。走到摸鱼的同事面前按 R 抓现行（给他一次警告），也可以弄坏打印机，或者按 Q 把王总叫过来。'))]);
       } else {
         setChildren(el.tasks, [
           h('h3', '', STAGE_TITLES[you.stage]),
           ...(you.stage === 'work' && snap.okr.goal > 0 ? [goalRow(snap), okrRow(snap)] : []),
-          ...you.tasks.map((t) => h('div', `task${t.done ? ' done' : ''}`, h('b', '', `${t.done ? '✔ ' : ''}${t.title}`, h('em', '', t.reward ?? `+${t.kpi}`)), ...stepPips(t), h('span', '', t.text))),
+          ...you.tasks.map(taskRow),
         ]);
       }
 

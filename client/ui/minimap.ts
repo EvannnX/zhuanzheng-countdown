@@ -1,6 +1,6 @@
 import { AVENUE, LANES, ROADS, vehiclesAt } from '../../shared/hazards.ts';
 import type { Snapshot } from '../../shared/protocol.ts';
-import { AREAS, DOORS, ROOMS, areaAt, areaById, stationById } from '../../shared/world.ts';
+import { AREAS, DOORS, ROOMS, WAREHOUSE_YARD, areaAt, areaById, nearestArea, stationById } from '../../shared/world.ts';
 import type { Area } from '../../shared/world.ts';
 import { tr, trMap } from '../i18n.ts';
 import { byId } from './dom.ts';
@@ -28,7 +28,10 @@ export function createMinimap(): Minimap {
   return {
     draw(snap, self, time) {
       // Only the place you are standing in is drawn, scaled to fill the map.
-      const area = areaById(areaAt(self) ?? 'office');
+      // In a stairwell you are just outside every footprint: the map stays on the place it belongs to.
+      const home = areaById(areaAt(self) ?? nearestArea(self));
+      // The warehouse's map takes in the truck yard on its west side, where the shuttle parks.
+      const area = home.id === 'warehouse' ? { ...home, x0: WAREHOUSE_YARD.x0 } : home;
       const scale = Math.min((WIDTH - PAD * 2) / (area.x1 - area.x0), (HEIGHT - PAD * 2) / (area.z1 - area.z0));
       const ox = (WIDTH - (area.x1 - area.x0) * scale) / 2;
       const oz = (HEIGHT - (area.z1 - area.z0) * scale) / 2;

@@ -18,6 +18,9 @@ export const STORY: Dictionary = {
   '甲方的物流仓库。总监也跟来了，就站在你身后。': "The client's logistics warehouse. The director came too. He is standing right behind you.",
   '9:00，鲸跃科技。': '9:00. Whale Jump Tech.',
   '新的一天，新的 KPI。排名从现在开始算。': 'A new day, a new KPI. The ranking starts now.',
+  '没有人撑到最后一天。前台的纸箱，一人一个。': 'Nobody made it to the last day. Cardboard boxes at reception, one each.',
+  // recruitment film
+  '昨天还一起挤地铁的室友，今天隔着一块牌子对视。上班吧。': 'Flatmates who shared a subway car yesterday now eye each other across a badge. Off to work.',
   // intro film
   '鲸跃科技。一家号称“从不加班”的互联网大厂。': 'Whale Jump Tech. A tech giant that claims it "never does overtime".',
   '这个夏天，它招进来一批实习生。你，就是其中一个。': 'This summer it took on a batch of interns. You are one of them.',

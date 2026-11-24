@@ -5,6 +5,7 @@ import { makeForklift } from './forklift.ts';
 import type { AreaId } from '../../shared/world.ts';
 import { group, pick } from './kit.ts';
 import { makeMetro } from './metro.ts';
+import type { PlatformView } from './stationSigns.ts';
 import { CAB_YELLOW, makeBus, makeCar } from './vehicles.ts';
 
 const CAR_COLORS = [CAB_YELLOW, CAB_YELLOW, '#111827', CAB_YELLOW, '#f8fafc', CAB_YELLOW, '#94a3b8'];
@@ -21,7 +22,7 @@ function model(lane: Lane, k: number): THREE.Group {
 export interface Traffic {
   readonly root: THREE.Group;
   /** Move everything in `place` to where it is at room time `t`; traffic elsewhere is hidden. */
-  update(t: number, place: AreaId): void;
+  update(t: number, place: AreaId, platform: PlatformView): void;
 }
 
 export function makeTraffic(): Traffic {
@@ -30,7 +31,7 @@ export function makeTraffic(): Traffic {
   const metro = makeMetro();
   return {
     root: group(0, 0, 0, ...fleets.flatMap((f) => f.bodies), metro.root),
-    update(t, place) {
+    update(t, place, platform) {
       // Traffic only exists where you are: other places share coordinates with tunnels and must stay empty.
       metro.root.visible = place === 'subway';
       for (const { lane, bodies } of fleets) {
@@ -41,7 +42,7 @@ export function makeTraffic(): Traffic {
           bodies[k].position.x = x;
         });
       }
-      if (metro.root.visible) metro.update(t);
+      if (metro.root.visible) metro.update(t, platform);
     },
   };
 }
