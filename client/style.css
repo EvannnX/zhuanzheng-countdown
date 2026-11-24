@@ -276,7 +276,7 @@ body[data-cine='1'] #hud > :not(#transition) { visibility: hidden; }
 .drive small { color: #4b5563; font-weight: 600; }
 .drive-map { border: 3px solid var(--ink); border-radius: 14px; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25); }
 
-.guide { position: absolute; left: 50%; top: 60%; transform: translateX(-50%); min-width: 420px; display: grid; gap: 8px; padding: 10px 14px; pointer-events: none; text-align: center; }
+.guide { position: absolute; left: 50%; bottom: 112px; transform: translateX(-50%); min-width: 420px; display: grid; gap: 8px; padding: 10px 14px; pointer-events: none; text-align: center; }
 .guide-steps { display: flex; align-items: center; justify-content: center; gap: 6px; }
 .guide-step { display: flex; align-items: center; gap: 6px; padding: 4px 9px; border: 2px solid #cbd5e1; border-radius: 99px; font-size: 13px; font-weight: 700; color: #6b7280; white-space: nowrap; }
 .guide-step b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #cbd5e1; color: #fff; font-size: 12px; }

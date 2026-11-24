@@ -1,6 +1,5 @@
 import type * as THREE from 'three';
 import { PLATFORM_EDGE_Z, SUBWAY_STAIRS, WALL_HEIGHT, areaById } from '../../../shared/world.ts';
-import { STAFF_LOOKS, makeCharacter } from '../characters.ts';
 import { ball, box, cyl, glow, shiny, turn } from '../kit.ts';
 import { STEEL } from '../parts.ts';
 import { tilePanel } from './subwayConcourse.ts';
@@ -110,14 +109,6 @@ function westWallTiles(): THREE.Object3D[] {
   return [tilePanel(Z0 - STATION.z0, h, x, y, (STATION.z0 + Z0) / 2, Math.PI / 2), tilePanel(south, h, x, y, Z1 + south / 2, Math.PI / 2)];
 }
 
-/** Somebody else on their way down, keeping to the wall. */
-function straggler(): THREE.Object3D {
-  const stepIndex = 7;
-  const person = makeCharacter(STAFF_LOOKS[4 % STAFF_LOOKS.length], '', FOOT_X - STEP.run * (stepIndex + 0.5), Z0 + 0.4, Math.PI / 2).root;
-  person.position.y = STEP.rise * (stepIndex + 1);
-  return person;
-}
-
 export function streetStairs(): THREE.Object3D[] {
-  return [...steps(), ...well(), ...daylight(), ...handrails(), ...portal(), ...westWallTiles(), straggler()];
+  return [...steps(), ...well(), ...daylight(), ...handrails(), ...portal(), ...westWallTiles()];
 }
