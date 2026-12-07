@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AI Collaboration Map</title>
+<style>
+  :root {
+    --bg: #f7f4ec; --ink: #1f2937; --muted: #5b6472; --card: #ffffff; --line: #d6d0c2;
+    --ask: #2563eb; --ai: #7c3aed; --me: #c2410c; --keep: #15803d; --cut: #b91c1c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #14171c; --ink: #e8eaee; --muted: #a2a9b4; --card: #1e232b; --line: #343b46;
+      --ask: #7aa7ff; --ai: #b79bff; --me: #ff9a62; --keep: #5ad08a; --cut: #ff7b7b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "PingFang SC", sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 32px 16px 56px; }
+  h1 { margin: 0 0 4px; font-size: 28px; }
+  .sub { margin: 0 0 20px; color: var(--muted); }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 28px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 14px; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; }
+  .k-ask::before { background: var(--ask); } .k-ai::before { background: var(--ai); } .k-me::before { background: var(--me); }
+  ol.timeline { list-style: none; margin: 0; padding: 0 0 0 26px; border-left: 3px solid var(--line); }
+  ol.timeline > li { position: relative; margin: 0 0 26px; }
+  ol.timeline > li::before { content: attr(data-n); position: absolute; left: -43px; top: 2px; width: 30px; height: 30px; border-radius: 50%; background: var(--ink); color: var(--bg); font-weight: 700; display: grid; place-items: center; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .card h2 { margin: 0 0 2px; font-size: 19px; }
+  .tag { display: inline-block; margin: 0 0 10px; padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 700; color: #fff; }
+  .tag.keep { background: var(--keep); } .tag.cut { background: var(--cut); } .tag.note { background: var(--muted); }
+  .row { display: grid; grid-template-columns: 92px 1fr; gap: 4px 12px; margin: 6px 0; }
+  .row b { font-size: 13px; text-transform: uppercase; letter-spacing: 0.4px; padding-top: 2px; }
+  .ask b { color: var(--ask); } .ai b { color: var(--ai); } .me b { color: var(--me); }
+  .versions { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+  .versions li { padding: 7px 10px; border-left: 4px solid var(--cut); background: color-mix(in srgb, var(--cut) 8%, transparent); border-radius: 0 8px 8px 0; font-size: 15px; }
+  .versions li.kept { border-color: var(--keep); background: color-mix(in srgb, var(--keep) 10%, transparent); }
+  .card img { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); margin: 4px 0 12px; }
+  .card figcaption { font-size: 13px; color: var(--muted); margin: -6px 0 12px; }
+  figure { margin: 0; }
+  footer { margin-top: 30px; color: var(--muted); font-size: 14px; }
+  @media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>How I worked with AI on 转正倒计时</h1>
+  <p class="sub">Intern Countdown, a web game (Three.js + Node). [missing: name, NetID]. Twelve cases in the order they happened. The numbers match the written reflection.</p>
+
+  <div class="legend">
+    <span class="k-ask">what happened, what I asked or reported</span>
+    <span class="k-ai">what the AI made (Claude Code and its sub-agents)</span>
+    <span class="k-me">so we decided, and why</span>
+  </div>
+
+  <ol class="timeline">
+    <li data-n="1">
+      <div class="card">
+        <h2>Four pictures and &quot;too rough&quot;</h2>
+        <span class="tag note">Starting point</span>
+        <figure><img src="img/office.jpg" alt="the office after the layout pass: packed cubicle rows" /><figcaption>the office after the layout pass: packed cubicle rows</figcaption></figure>
+        <div class="row ask"><b>Happened</b><div>four reference pictures and one paragraph: a multiplayer game about interns, many scenes, many tasks. outline first, then build.</div></div>
+        <div class="row ai"><b>AI made</b><div>an outline, then a first build: one office floor, some tasks, a boss. after I said it looked rough, a detail pass.</div></div>
+        <div class="row me"><b>So we decided</b><div>walking it showed the layout was a list of rooms, not an office: elevator not facing reception, desks too sparse, one restroom. rebuilt around how a real floor works. lesson: I have to walk every space myself.</div></div>
+      </div>
+    </li>
+    <li data-n="2">
+      <div class="card">
+        <h2>&quot;Not exciting enough&quot;</h2>
+        <span class="tag cut">Major rewrite, and the bikes removed</span>
+        <figure><img src="img/home.jpg" alt="the shared apartment where each day starts" /><figcaption>the shared apartment where each day starts</figcaption></figure>
+        <figure><img src="img/street.jpg" alt="the street now: no bikes, you walk to the subway" /><figcaption>the street now: no bikes, you walk to the subway</figcaption></figure>
+        <div class="row ask"><b>Happened</b><div>every task was walk up, press a key, done. I couldn&#x27;t find a character I needed. I asked for at least five scenes: home, the way to work, a day sent out.</div></div>
+        <div class="row ai"><b>AI made</b><div>a day as a route: apartment, street, subway, tower, work, plus away days at a warehouse. shared bikes on the street. tasks as small minigames. shoving and seat stealing between players.</div></div>
+        <div class="row me"><b>So we decided</b><div>the commute became a race for sinks, breakfast and seats. bikes cut because riding one changed nothing I could see. asked for a New York style subway instead.</div></div>
+      </div>
+    </li>
+    <li data-n="3">
+      <div class="card">
+        <h2>I asked for an animation and got a card</h2>
+        <span class="tag cut">Major rewrite</span>
+        <figure><img src="img/intro-boxes.jpg" alt="a shot from the 84 second opening" /><figcaption>a shot from the 84 second opening</figcaption></figure>
+        <div class="row ask"><b>Happened</b><div>scenes switched with a hard cut. I asked for an animation between scenes that says what happened and what to do next.</div></div>
+        <div class="row ai"><b>AI made</b><div>an info card with bullet points. then, after I pushed back four minutes later, 3D cutscenes. first opening: about 30 seconds of camera moves.</div></div>
+        <div class="row me"><b>So we decided</b><div>keep the cards, add real cutscenes with characters. opening grew to 84 seconds and explains what an intern is and that people get cut. no replays of a cutscene already seen. everyone watches together.</div></div>
+      </div>
+    </li>
+    <li data-n="4">
+      <div class="card">
+        <h2>The first time two people played</h2>
+        <span class="tag note">First multiplayer test, the supervisor idea</span>
+        <figure><img src="img/plaza-crossing.jpg" alt="the walk from the subway to the tower, which did not exist before this test" /><figcaption>the walk from the subway to the tower, which did not exist before this test</figcaption></figure>
+        <figure><img src="img/recruit.jpg" alt="the recruitment cutscene for the supervisor" /><figcaption>the recruitment cutscene for the supervisor</figcaption></figure>
+        <div class="row ask"><b>Happened</b><div>an eliminated player was stuck in the apartment. once one person boarded the train nobody else could. both sides lagged. the workday ended before anyone finished. the subway dropped you straight into the office.</div></div>
+        <div class="row ai"><b>AI made</b><div>fixes for seats and boarding, your own walking handled on your own screen, the missing middle (avenue, revolving door, badge gates, elevators), longer time limits.</div></div>
+        <div class="row me"><b>So we decided</b><div>my idea: the eliminated player becomes the supervisor and hunts the others next day. later: the supervisor commutes from home, gets a recruitment cutscene, and solo skips it. none of these bugs show up with one player.</div></div>
+      </div>
+    </li>
+    <li data-n="5">
+      <div class="card">
+        <h2>Real sounds, picked by something that can&#x27;t hear</h2>
+        <span class="tag note">Audio</span>
+        <figure><img src="img/warehouse.jpg" alt="the warehouse, which got real recorded sound" /><figcaption>the warehouse, which got real recorded sound</figcaption></figure>
+        <div class="row ask"><b>Happened</b><div>a strange ticking in the background. I asked for real recorded sounds in every scene, no generated beeps.</div></div>
+        <div class="row ai"><b>AI made</b><div>an agent removed the synthesized sounds, found public domain recordings, checked each license, and placed them. its report said &quot;Not listened to&quot;: volumes were first guesses from loudness numbers.</div></div>
+        <div class="row me"><b>So we decided</b><div>the AI finds, licenses and places. I listen. I also caught the train noise starting before any train moved.</div></div>
+      </div>
+    </li>
+    <li data-n="6">
+      <div class="card">
+        <h2>Playtest day</h2>
+        <span class="tag keep">Group playtest, four changes</span>
+        <figure><img src="img/hud-day1.jpg" alt="the HUD: countdown and live ranking top left" /><figcaption>the HUD: countdown and live ranking top left</figcaption></figure>
+        <figure><img src="img/room-page.jpg" alt="the room page: code, player list, start" /><figcaption>the room page: code, player list, start</figcaption></figure>
+        <div class="row ask"><b>Happened</b><div>a group session. nobody knew who was winning, nobody understood the premise, repeated cutscenes dragged, and the host watched the opening alone before a room code existed.</div></div>
+        <div class="row ai"><b>AI made</b><div>a live KPI leaderboard, the longer opening, skipping repeated cutscenes. for the room: first a walk-around 3D lobby, which was its own idea.</div></div>
+        <div class="row me"><b>So we decided</b><div>rejected the walk-around lobby, nobody could find the code. I wrote the flow as numbered steps and got a plain room page. for flow, be literal.</div></div>
+      </div>
+    </li>
+    <li data-n="7">
+      <div class="card">
+        <h2>The second computer saga</h2>
+        <span class="tag note">AI error, corrected. and one refusal</span>
+        <div class="row ask"><b>Happened</b><div>I needed friends outside my wifi to play, free only. then tried to use a school Mac mini as the server, with a forgotten admin password. then the public link failed with status 429.</div></div>
+        <div class="row ai"><b>AI made</b><div>a copy-and-run package with a paste-into-terminal install file. an address it said was the Mac mini that was really part of my own laptop (corrected later). a refusal to get around the school&#x27;s admin lock. two other free tunnel services.</div></div>
+        <div class="row me"><b>So we decided</b><div>run it from my own account on the Mac mini. check anything the AI says about my hardware. [missing: your one line takeaway, and a terminal screenshot]</div></div>
+      </div>
+    </li>
+    <li data-n="8">
+      <div class="card">
+        <h2>The room that showed up twice</h2>
+        <span class="tag keep">REQUIRED: working episode</span>
+        <figure><img src="img/menu-en.jpg" alt="the home page, in the English mode added that same week" /><figcaption>the home page, in the English mode added that same week</figcaption></figure>
+        <div class="row ask"><b>Happened</b><div>through the public link, &quot;create room&quot; threw me back to the start page. clicking again gave the host two rooms. I had no logs, only that sentence.</div></div>
+        <div class="row ai"><b>AI made</b><div>a guess, labelled as a guess: the connection dropped between the server making the room and the reply arriving. fix: a seat key so a repeated request lands on the same seat, and a keep-alive message every 4 seconds.</div></div>
+        <div class="row me"><b>So we decided</b><div>redeploy and retest with real people, because only I could confirm it on that machine. [missing: result]</div></div>
+      </div>
+    </li>
+    <li data-n="9">
+      <div class="card">
+        <h2>The subway: from &quot;press E&quot; to a transit system</h2>
+        <span class="tag keep">Grew over many rounds</span>
+        <figure><img src="img/subway-platform.jpg" alt="the platform, three times longer, with the far side visible" /><figcaption>the platform, three times longer, with the far side visible</figcaption></figure>
+        <figure><img src="img/subway-car.jpg" alt="inside the car: the real station is outside the window" /><figcaption>inside the car: the real station is outside the window</figcaption></figure>
+        <div class="row ask"><b>Happened</b><div>round after round of playing: can&#x27;t see the other platform, the train leaves the second I board, no stairs, dead waiting time, a button where walking should be, one hop only, trains flying through the warehouse, my head through the ceiling.</div></div>
+        <div class="row ai"><b>AI made</b><div>a far platform, a train that waits, stairs and a fare area, trains on the opposite track with sound, walking in with no button, seven stations with a fork and four kinds of train.</div></div>
+        <div class="row me"><b>So we decided</b><div>keep it all. it came from reacting to each build, not a plan. the cost: each round broke something that had been fine.</div></div>
+      </div>
+    </li>
+    <li data-n="10">
+      <div class="card">
+        <h2>The shuttle and the box</h2>
+        <span class="tag cut">REQUIRED: rejection, rewritten twice</span>
+        <figure><img src="img/van-cabin.jpg" alt="driver&#x27;s view in the shuttle" /><figcaption>driver&#x27;s view in the shuttle</figcaption></figure>
+        <figure><img src="img/yard.jpg" alt="the yard and the crate two players carry" /><figcaption>the yard and the crate two players carry</figcaption></figure>
+        <div class="row ask"><b>Happened</b><div>I asked for real driving and for two players to carry freight with &quot;key presses or a balance thing&quot;.</div></div>
+        <div class="row ai"><b>AI made</b><div>driving: a real route with turns and a parking bay. carrying: v1 balance bars, v2 walk in the same direction, v3 linked like a short pole.</div></div>
+        <div class="row me"><b>So we decided</b><div>driving felt awful until my own screen reacted to steering right away. v1 rejected: nobody understood it and the two bars disagreed. v2 rejected: choppy, a rule nobody needed. v3 kept. for mechanics, describe the feeling.</div></div>
+      </div>
+    </li>
+    <li data-n="11">
+      <div class="card">
+        <h2>&quot;Every scene has to match&quot;</h2>
+        <span class="tag note">Consistency, my job to check</span>
+        <figure><img src="img/lift-bank.jpg" alt="one elevator bank, the same on every floor" /><figcaption>one elevator bank, the same on every floor</figcaption></figure>
+        <div class="row ask"><b>Happened</b><div>three elevators downstairs and two upstairs. the elevator pushed me out by itself. street stairs not lining up. every car freezing at a red light. the city looking different from different scenes.</div></div>
+        <div class="row ai"><b>AI made</b><div>shared pieces in place of one-off fixes: one elevator bank and one timetable (doors open four seconds, you walk out yourself), one street kit, one traffic light rule.</div></div>
+        <div class="row me"><b>So we decided</b><div>each agent is good at its own room and nobody holds the whole building. so I walk the full commute, bed to desk, on every build.</div></div>
+      </div>
+    </li>
+    <li data-n="12">
+      <div class="card">
+        <h2>&quot;All tests pass&quot; vs a human with a keyboard</h2>
+        <span class="tag note">Playtest analysis, changed how I work</span>
+        <figure><img src="img/gate-open.jpg" alt="the badge gates: checked by a preview and unit tests, never in a live room, said the report" /><figcaption>the badge gates: checked by a preview and unit tests, never in a live room, said the report</figcaption></figure>
+        <div class="row ask"><b>Happened</b><div>every report ended with tests green: 81, then 130, 145, 260, 300. and every time I played I found something anyway.</div></div>
+        <div class="row ai"><b>AI made</b><div>unit tests and a scripted headless browser. honest notes at the bottom of reports: &quot;Not listened to&quot;, &quot;Nothing was checked in a browser&quot;, &quot;never in a live multiplayer session&quot;. a bot finished the commute with 70 seconds to spare.</div></div>
+        <div class="row me"><b>So we decided</b><div>agents can&#x27;t feel handling, don&#x27;t hesitate like people, and test with full context while a new player is lost. the countdown box was invisible for days with a green test. &quot;tests pass&quot; is not &quot;done&quot;. I read the not verified list first and play every build.</div></div>
+      </div>
+    </li>
+  </ol>
+
+  <footer>Draft map built with Claude Code from the project chat log, with screenshots taken from the game. Revise before submitting.</footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Intern Countdown</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #fff; color: #111; overflow: hidden; }
+  body { font-family: "Helvetica Neue", Helvetica, "PingFang SC", Arial, sans-serif; }
+  .slide { position: fixed; inset: 0; display: none; flex-direction: column; padding: 5vh 5vw 6vh; gap: 3vh; }
+  .slide.on { display: flex; }
+  h1 { font-size: clamp(22px, 4.2vw, 64px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+  .pics { flex: 1; min-height: 0; display: grid; gap: 1.2vw; grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .pics.two-rows { grid-auto-flow: row; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+  .pics img { width: 100%; height: 100%; min-height: 0; object-fit: cover; display: block; }
+  .pics.fit img { object-fit: contain; }
+  .words { justify-content: center; }
+  .words h1 { font-size: clamp(34px, 8vw, 128px); }
+  .words ul { list-style: none; display: grid; gap: 2.5vh; font-size: clamp(22px, 4.6vw, 72px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+  .words h2 { font-size: clamp(14px, 1.6vw, 24px); font-weight: 400; color: #999; }
+  .d { font-size: clamp(15px, 1.75vw, 27px); line-height: 1.35; color: #555; max-width: 62ch; margin-top: -1.2vh; }
+  .words ul small { display: block; font-size: clamp(14px, 1.6vw, 24px); font-weight: 400; letter-spacing: 0; color: #777; margin-top: 0.6vh; }
+  .flow { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 0.9vw; flex-wrap: nowrap; }
+  .flow.col { flex-direction: column; gap: 3vh; }
+  .flow .row { display: flex; align-items: center; justify-content: center; gap: 0.9vw; }
+  .node { border: 2px solid #111; padding: 1.6vh 1.2vw; font-size: clamp(13px, 1.75vw, 27px); font-weight: 700; text-align: center; line-height: 1.15; }
+  .node small { display: block; font-size: clamp(11px, 1.1vw, 17px); font-weight: 400; color: #777; margin-top: 0.5vh; }
+  .node.dark { background: #111; color: #fff; } .node.dark small { color: #ccc; }
+  .node.soft { border-color: #bbb; color: #777; }
+  .arr { font-size: clamp(18px, 2.4vw, 36px); color: #999; }
+  .diagram { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  .diagram svg { width: 100%; height: 100%; max-height: 44vh; }
+  .half { flex: 1; min-height: 0; display: grid; grid-template-rows: auto 1fr; gap: 2vh; }
+  .half .pics { min-height: 0; }
+  .k { font-size: clamp(12px, 1.2vw, 18px); letter-spacing: 0.08em; text-transform: uppercase; color: #999; margin-bottom: -1.6vh; }
+  .slide.on .k { animation: rise 0.5s both; }
+  .trailer { padding: 0; background: #000; }
+  .trailer .pics video { object-fit: contain; background: #000; }
+  .full { padding: 0; background: #000; }
+  .full img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .slide.on.full img { animation: fadein 0.9s ease-out both; }
+  @keyframes fadein { from { opacity: 0; transform: scale(1.03); } to { opacity: 1; transform: none; } }
+  .steps { align-items: stretch; gap: 0.8vw; }
+  .steps .arr { align-self: center; }
+  .flow.steps { flex: 0 1 auto; margin: auto 0; }
+  .flow .row.steps { align-items: stretch; width: 100%; }
+  .flow.steps { width: 100%; }
+  .step img { max-height: 34vh; }
+  .step { flex: 1; min-width: 0; border: 2px solid #111; display: flex; flex-direction: column; }
+  .step img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; display: block; }
+  .step figcaption { padding: 1.2vh 0.8vw 1.4vh; font-size: clamp(13px, 1.7vw, 26px); font-weight: 700; text-align: center; line-height: 1.15; }
+  .step small { display: block; font-size: clamp(11px, 1.15vw, 18px); font-weight: 400; color: #666; margin-top: 0.5vh; }
+  .step.dark { background: #111; color: #fff; } .step.dark small { color: #ccc; }
+  .slide.on .step { animation: pop 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(0.3s + var(--i, 0) * 0.22s); }
+  .note { max-width: 70vw; border-left: 4px solid #ff7a1a; padding: 0.4vh 0 0.4vh 1.2vw; font-size: clamp(14px, 1.55vw, 24px); line-height: 1.4; color: #333; }
+  .slide.on .note { animation: rise 0.6s 1.4s both; }
+  .by { float: right; font-weight: 400; color: #999; }
+  .x { color: #bbb; text-decoration: line-through; }
+
+  /* ---------- motion ---------- */
+  .pics video { width: 100%; height: 100%; min-height: 0; object-fit: cover; display: block; background: #f2f2f2; }
+  .pics > * { overflow: hidden; }
+  #bar { position: fixed; left: 0; top: 0; height: 3px; background: #111; width: 0; transition: width 0.45s cubic-bezier(0.2, 0.7, 0.2, 1); z-index: 5; }
+  @keyframes rise { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
+  @keyframes reveal { from { opacity: 0; clip-path: inset(0 0 100% 0); transform: scale(1.06); } to { opacity: 1; clip-path: inset(0); transform: none; } }
+  @keyframes drift { from { transform: scale(1); } to { transform: scale(1.07); } }
+  @keyframes pop { 0% { opacity: 0; transform: scale(0.82); } 70% { transform: scale(1.04); } 100% { opacity: 1; transform: none; } }
+  @keyframes wipe { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+  @keyframes strike { from { background-size: 0 0.09em; } to { background-size: 100% 0.09em; } }
+  @keyframes fade { from { color: #111; } to { color: #bbb; } }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  @keyframes dot { from { opacity: 0; transform: scale(0); } to { opacity: 1; transform: none; } }
+  @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+  .slide.on h1, .slide.on h2 { animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  .slide.on .d { animation: rise 0.6s 0.12s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  .slide.on .pics > * { animation: reveal 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(0.22s + var(--i, 0) * 0.14s); }
+  .slide.on .pics.fit > * { animation-name: rise; }
+  .ph { min-height: 0; overflow: hidden; }
+  .slide.on .ph img { animation: drift 14s 0.9s linear both; }
+  .slide.on .node { animation: pop 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(0.3s + var(--i, 0) * 0.22s); }
+  .slide.on .arr { animation: wipe 0.4s ease-out both; animation-delay: calc(0.42s + var(--i, 0) * 0.22s); }
+  .slide.on .node.dark { animation: pop 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both, pulse 2.4s ease-in-out infinite; animation-delay: calc(0.3s + var(--i, 0) * 0.22s), calc(1.4s + var(--i, 0) * 0.22s); }
+  .slide.on .words ul li, .slide.on.words ul li { animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(0.2s + var(--i, 0) * 0.28s); }
+  .x { text-decoration: none; background: linear-gradient(currentColor, currentColor) no-repeat 0 55%; background-size: 100% 0.09em; }
+  .slide.on .x { animation: strike 0.5s ease-out both, fade 0.5s ease-out both; animation-delay: calc(0.7s + var(--i, 0) * 0.5s); color: #bbb; }
+  .diagram svg line, .diagram svg path { stroke-dasharray: 1200; stroke-dashoffset: 1200; }
+  .slide.on .diagram svg line { animation: draw 1.4s 0.3s ease-in-out forwards; }
+  .slide.on .diagram svg path { animation: draw 1s 1.2s ease-in-out forwards; }
+  .diagram svg circle, .diagram svg text { transform-box: fill-box; transform-origin: center; }
+  .slide.on .diagram svg circle { animation: dot 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(0.4s + var(--i, 0) * 0.18s); }
+  .slide.on .diagram svg text { animation: rise 0.5s both; animation-delay: calc(0.5s + var(--i, 0) * 0.09s); }
+  .slide.on.words > h1 { animation: pop 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; transform-origin: left center; }
+  @media (prefers-reduced-motion: reduce) {
+    .slide.on *, #bar { animation: none !important; transition: none !important; }
+    .diagram svg line, .diagram svg path { stroke-dashoffset: 0; }
+  }
+  #n { position: fixed; right: 2vw; bottom: 2vh; font-size: 13px; color: #bbb; font-variant-numeric: tabular-nums; }
+  @media (max-width: 700px) {
+    .flow, .flow .row { flex-wrap: wrap; }
+    .pics, .pics.two-rows { grid-auto-flow: row; grid-template-columns: 1fr; grid-template-rows: none; grid-auto-rows: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<section class="slide full">
+  <img src="img/poster.jpg" alt="game poster: five interns in front of the office tower" />
+</section>
+
+<section class="slide trailer">
+  <div class="pics"><video src="video/trailer.mp4" poster="img/intro-lineup.jpg" controls playsinline preload="auto" aria-label="one minute trailer with narration"></video></div>
+</section>
+
+<section class="slide">
+  <p class="k">01 | The game</p>
+  <h1>5 days. Only the top third gets the job.</h1>
+  <p class="d">You are a new intern at a big company. Do your work to get points. After 5 days, the players with the most points win.</p>
+  <div class="pics"><video src="video/intro.mp4" poster="img/intro-lineup.jpg" muted loop playsinline preload="metadata" aria-label="interns lined up in the opening cutscene"></video></div>
+</section>
+
+<section class="slide">
+  <p class="k">01 | The game</p>
+  <h1>How one game goes</h1>
+  <p class="d">Everyone plays 5 work days. The players with the most points get the job.</p>
+  <div class="flow col"><div class="row steps"><figure class="step"><img src="img/office.jpg" alt="" /><figcaption>1. Go to work for 5 days<small>every player is an intern</small></figcaption></figure><span class="arr">→</span><figure class="step"><img src="img/hud-day1.jpg" alt="" /><figcaption>2. Do tasks, get points<small>the list shows who is first</small></figcaption></figure><span class="arr">→</span><figure class="step dark"><img src="img/intro-lineup.jpg" alt="" /><figcaption>3. After day 5: winners<small>the top third gets the job</small></figcaption></figure><span class="arr">→</span><figure class="step"><img src="img/intro-boxes.jpg" alt="" /><figcaption>4. Everyone else<small>goes home with a box</small></figcaption></figure></div><p class="note"><b>One more rule:</b> if the director sees you being lazy 3 times, you are fired before day 5. The next day you come back as a supervisor, and your new job is to catch the other players.</p></div>
+</section>
+
+<section class="slide">
+  <p class="k">01 | The game</p>
+  <h1>2 to 8 friends play together</h1>
+  <p class="d">One player makes a room. Friends type a 4 number code to join. You can also play alone.</p>
+  <div class="pics fit"><img src="img/room-page.jpg" alt="the room page" /><img src="img/hud-day1.jpg" alt="the in game HUD" /></div>
+</section>
+
+<section class="slide">
+  <p class="k">02 | Inspiration</p>
+  <h1>我带过的最差一届 <span class="by">Worst Class Ever</span></h1>
+  <p class="d">A party game on Steam. Students play tricks in class, and one teacher tries to catch them. We took this idea and moved it to an office.</p>
+  <div class="pics two-rows"><img src="img/insp-1.jpg" alt="screenshot of Worst Class Ever from its Steam page" /><img src="img/insp-2.jpg" alt="screenshot of Worst Class Ever from its Steam page" /><img src="img/insp-3.jpg" alt="screenshot of Worst Class Ever from its Steam page" /><img src="img/insp-4.jpg" alt="screenshot of Worst Class Ever from its Steam page" /></div>
+</section>
+
+<section class="slide">
+  <p class="k">03 | Design</p>
+  <h1>One day in the game</h1>
+  <p class="d">Every morning you travel from home to the office. Be fast. If you are late, you lose points.</p>
+  <div class="flow steps"><figure class="step"><img src="img/home.jpg" alt="" /><figcaption>Home<small>wash and eat</small></figcaption></figure><span class="arr">→</span><figure class="step"><img src="img/street.jpg" alt="" /><figcaption>Street<small>cross the road</small></figcaption></figure><span class="arr">→</span><figure class="step"><img src="img/subway-platform.jpg" alt="" /><figcaption>Subway<small>take the right train</small></figcaption></figure><span class="arr">→</span><figure class="step"><img src="img/gate-open.jpg" alt="" /><figcaption>Tower<small>badge and elevator</small></figcaption></figure><span class="arr">→</span><figure class="step dark"><img src="img/office.jpg" alt="" /><figcaption>Work<small>do tasks, get points</small></figcaption></figure></div>
+</section>
+
+<section class="slide">
+  <p class="k">03 | Design</p>
+  <h1>Morning: home and street</h1>
+  <p class="d">There are not enough sinks or breakfast for everyone, so be quick. Then cross the road. The cars do not stop for you.</p>
+  <div class="pics"><img src="img/home.jpg" alt="the shared apartment" /><video src="video/street.mp4" poster="img/street.jpg" muted loop playsinline preload="metadata" aria-label="the street"></video><img src="img/subway-stairs-street.jpg" alt="the subway entrance" /></div>
+</section>
+
+<section class="slide">
+  <p class="k">03 | Design</p>
+  <h1>Subway</h1>
+  <p class="d">There are 7 stations and different trains. Some trains go the wrong way. Some do not stop at the office. Read the sign first.</p>
+  <div class="half"><div class="diagram"><svg viewBox="0 0 1000 300" role="img" aria-label="subway line map: six stations in a row with a branch from the third station to a seventh"><line x1="80" y1="110" x2="920" y2="110" stroke="#111" stroke-width="8"/><path d="M416 110 Q 476 230 586 230 L 752 230" fill="none" stroke="#999" stroke-width="8"/><circle cx="80" cy="110" r="15" fill="#fff" stroke="#111" stroke-width="6"/><text x="80" y="66" text-anchor="middle" font-size="26" font-weight="700" fill="#111">幸福里</text><text x="80" y="36" text-anchor="middle" font-size="18" fill="#777">home</text><circle cx="248" cy="110" r="15" fill="#fff" stroke="#111" stroke-width="6"/><text x="248" y="66" text-anchor="middle" font-size="26" font-weight="700" fill="#111">早八路</text><circle cx="416" cy="110" r="15" fill="#fff" stroke="#111" stroke-width="6"/><text x="416" y="66" text-anchor="middle" font-size="26" font-weight="700" fill="#111">摸鱼湾</text><text x="416" y="36" text-anchor="middle" font-size="18" fill="#777">fork</text><circle cx="584" cy="110" r="15" fill="#111" stroke="#111" stroke-width="6"/><text x="584" y="66" text-anchor="middle" font-size="26" font-weight="700" fill="#111">鲸跃大厦</text><text x="584" y="36" text-anchor="middle" font-size="18" fill="#777">office</text><circle cx="752" cy="110" r="15" fill="#fff" stroke="#111" stroke-width="6"/><text x="752" y="66" text-anchor="middle" font-size="26" font-weight="700" fill="#111">画饼桥</text><circle cx="920" cy="110" r="15" fill="#fff" stroke="#111" stroke-width="6"/><text x="920" y="66" text-anchor="middle" font-size="26" font-weight="700" fill="#111">福报园</text><circle cx="752" cy="230" r="15" fill="#fff" stroke="#999" stroke-width="6"/><text x="782" y="238" font-size="26" font-weight="700" fill="#777">加班大道</text><text x="782" y="266" font-size="18" fill="#777">wrong branch</text></svg></div><div class="pics"><video src="video/platform.mp4" poster="img/subway-platform.jpg" muted loop playsinline preload="metadata" aria-label="the subway platform"></video><img src="img/subway-car.jpg" alt="inside the subway car" /></div></div>
+</section>
+
+<section class="slide">
+  <p class="k">03 | Design</p>
+  <h1>Tower</h1>
+  <p class="d">Cross the road, swipe your badge, and take the elevator. Then walk out on the right floor.</p>
+  <div class="pics"><video src="video/plaza.mp4" poster="img/plaza-crossing.jpg" muted loop playsinline preload="metadata" aria-label="crossing to the office tower"></video><img src="img/gate-open.jpg" alt="badge gates" /><img src="img/lift-bank.jpg" alt="elevator bank" /></div>
+</section>
+
+<section class="slide">
+  <p class="k">03 | Design</p>
+  <h1>Work</h1>
+  <p class="d">Do small tasks to get points. Do not let the director see you being lazy. On some days you drive a van and carry boxes with a partner.</p>
+  <div class="pics"><img src="img/office.jpg" alt="the office floor" /><img src="img/van-cabin.jpg" alt="driving the shuttle" /><img src="img/yard.jpg" alt="the warehouse yard" /></div>
+</section>
+
+<section class="slide">
+  <p class="k">03 | Design</p>
+  <h1>Fired? You come back as a supervisor.</h1>
+  <p class="d">If the director catches you 3 times, you are out. The next day you return, and now you catch the other players.</p>
+  <div class="pics"><video src="video/recruit.mp4" poster="img/recruit.jpg" muted loop playsinline preload="metadata" aria-label="the recruitment cutscene"></video></div>
+</section>
+
+<section class="slide">
+  <p class="k">04 | Techniques</p>
+  <h1>We used no 3D model files</h1>
+  <p class="d">Every room, train and person is drawn by code. One server keeps all players in the same world.</p>
+  <div class="pics two-rows"><img src="img/office.jpg" alt="the office" /><img src="img/home.jpg" alt="the apartment" /><img src="img/subway-platform.jpg" alt="the subway" /><img src="img/warehouse.jpg" alt="the warehouse" /></div>
+</section>
+
+<section class="slide">
+  <p class="k">04 | Techniques</p>
+  <h1>How we worked with AI</h1>
+  <p class="d">We played the game and told the AI what felt wrong. The AI changed the code. Then we played again.</p>
+  <div class="flow"><div class="node">We play</div><span class="arr">→</span><div class="node">We say what feels wrong</div><span class="arr">→</span><div class="node">AI changes the code</div><span class="arr">→</span><div class="node">AI tests it</div><span class="arr">→</span><div class="node dark">We play again</div></div>
+</section>
+
+<section class="slide full">
+  <img src="img/poster.jpg" alt="game poster" />
+</section>
+
+<div id="bar"></div>
+<div id="n"></div>
+
+<script>
+  const slides = [...document.querySelectorAll('.slide')];
+  const counter = document.getElementById('n');
+  const bar = document.getElementById('bar');
+  // Photos sit in a clipping frame so the slow zoom never spills into the gutters.
+  document.querySelectorAll('.pics:not(.fit) > img').forEach((img) => {
+    const frame = document.createElement('div');
+    frame.className = 'ph';
+    img.replaceWith(frame);
+    frame.append(img);
+  });
+  const STAGGER_GROUPS = ['.pics > *', '.node', '.step', '.arr', 'ul li', '.x', 'svg circle', 'svg text'];
+  slides.forEach((slide) => STAGGER_GROUPS.forEach((sel) => slide.querySelectorAll(sel).forEach((el, i) => el.style.setProperty('--i', i))));
+  const playVideos = (slide, on) => slide.querySelectorAll('video').forEach((v) => {
+    if (!on) { v.pause(); return; }
+    v.currentTime = 0;
+    v.play().catch(() => { v.controls = true; });
+  });
+  const clamp = (i) => Math.max(0, Math.min(slides.length - 1, i));
+  const fromHash = () => clamp((parseInt(location.hash.slice(1), 10) || 1) - 1);
+  let current = fromHash();
+  const show = (i) => {
+    current = clamp(i);
+    slides.forEach((s, k) => { s.classList.toggle('on', k === current); playVideos(s, k === current); });
+    bar.style.width = `${((current + 1) / slides.length) * 100}%`;
+    counter.textContent = `${current + 1} / ${slides.length}`;
+    history.replaceState(null, '', `#${current + 1}`);
+  };
+  const NEXT_KEYS = ['ArrowRight', 'ArrowDown', ' ', 'PageDown', 'Enter'];
+  const PREV_KEYS = ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'];
+  addEventListener('keydown', (e) => {
+    if (NEXT_KEYS.includes(e.key)) { e.preventDefault(); show(current + 1); }
+    if (PREV_KEYS.includes(e.key)) { e.preventDefault(); show(current - 1); }
+    if (e.key === 'f') document.documentElement.requestFullscreen?.().catch(() => {});
+  });
+  addEventListener('click', (e) => { if (e.target.closest('video[controls]')) return; show(current + (e.clientX < innerWidth / 3 ? -1 : 1)); });
+  addEventListener('hashchange', () => show(fromHash()));
+  show(current);
+</script>
+</body>
+</html>
