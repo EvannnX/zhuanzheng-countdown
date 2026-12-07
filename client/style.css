@@ -35,6 +35,14 @@ html, body {
 /* ---------- status ---------- */
 #side { position: absolute; top: 16px; left: 16px; width: 230px; display: grid; gap: 10px; }
 #status { display: grid; gap: 7px; }
+.countdown { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 3px 8px; padding: 6px 9px; border: 2px solid var(--ink); border-radius: 10px; background: #fff; }
+.countdown span { font-size: 13px; font-weight: 800; color: #4b5563; }
+.countdown b { font-size: 26px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--ink); }
+.countdown .bar { grid-column: 1 / -1; height: 8px; flex: none; }
+.countdown .bar i { background: var(--accent); }
+.countdown.urgent { border-color: var(--bad); animation: pulse 0.5s infinite alternate; }
+.countdown.urgent b { color: var(--bad); }
+.countdown.urgent .bar i { background: var(--bad); }
 #rank { display: grid; gap: 3px; padding: 9px 12px; }
 #rank h3 { margin: 0 0 2px; font-size: 14px; display: flex; justify-content: space-between; align-items: baseline; }
 #rank h3 small { font-weight: 700; font-size: 11px; color: #6b7280; }

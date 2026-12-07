@@ -28,7 +28,7 @@ export interface Countdown {
 
 /** A large clock-down with a draining bar, placed right after `anchor`. Turns red in the last half minute. */
 export function createCountdown(anchor: HTMLElement): Countdown {
-  const root = h('div', 'timer');
+  const root = h('div', 'countdown');
   root.hidden = true;
   anchor.after(root);
   return {
@@ -38,7 +38,7 @@ export function createCountdown(anchor: HTMLElement): Countdown {
       if (!state) return;
       const fill = h('i', '');
       fill.style.width = `${Math.min(1, Math.max(0, state.left / state.total)) * 100}%`;
-      root.className = `timer${state.left <= URGENT_SECONDS ? ' urgent' : ''}`;
+      root.className = `countdown${state.left <= URGENT_SECONDS ? ' urgent' : ''}`;
       setChildren(root, [h('span', '', state.label), h('b', '', raw(mmss(Math.ceil(state.left)))), h('div', 'bar', fill)]);
     },
   };
