@@ -2,6 +2,7 @@ import type { Snapshot } from '../shared/protocol.ts';
 import type { Point, Shot } from './cutscene.ts';
 import { INTRO } from './storyIntro.ts';
 import { recruitDemo, recruitShots } from './storyRecruit.ts';
+import { TRAILER } from './storyTrailer.ts';
 
 /** Every shot is held this much longer than scripted, so the captions can be read. */
 const PACE = 1.35;
@@ -89,6 +90,7 @@ const RECRUIT_DEMOS: Record<string, number> = { recruit: 1, recruit2: 2 };
 export function demoShots(name: string): readonly Shot[] {
   const recruited = RECRUIT_DEMOS[name];
   if (recruited) return recruitShots(recruitDemo(recruited));
+  if (name === 'trailer') return TRAILER;
   const demo = DEMOS[name];
   if (!demo) return [];
   const fake = { day: 1, site: 'office', ranking: [], ...demo, players: [{ id: 'me', x: 4.2, z: 602.2 }], you: { id: 'me', stage: demo.stage ?? 'home' } };
