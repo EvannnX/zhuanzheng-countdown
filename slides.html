@@ -55,6 +55,16 @@
   .slide.on .step { animation: pop 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(0.3s + var(--i, 0) * 0.22s); }
   .note { max-width: 70vw; border-left: 4px solid #ff7a1a; padding: 0.4vh 0 0.4vh 1.2vw; font-size: clamp(14px, 1.55vw, 24px); line-height: 1.4; color: #333; }
   .slide.on .note { animation: rise 0.6s 1.4s both; }
+  .tag { display: block; width: fit-content; margin: 0.9vh auto 0; background: #ff7a1a; color: #111; font-size: clamp(10px, 1vw, 15px); font-weight: 700; padding: 0.2vh 0.7vw; letter-spacing: 0.04em; }
+  .loop { font-size: clamp(13px, 1.4vw, 21px); color: #777; }
+  .slide.on .loop { animation: rise 0.6s 1.5s both; }
+  .slide.on .note + .note { animation-delay: 1.9s; }
+  .flow.col .note { width: 70vw; }
+  .row.looped { position: relative; margin-bottom: 9vh; }
+  .loopback { position: absolute; top: calc(100% + 1.2vh); height: 5vh; border: 3px solid #ff7a1a; border-top: 0; }
+  .loopback::before { content: ""; position: absolute; left: -9px; top: -4px; border: 8px solid transparent; border-top: 0; border-bottom: 13px solid #ff7a1a; margin-left: -1.5px; }
+  .loopback span { position: absolute; left: 0; right: 0; top: calc(100% + 0.6vh); text-align: center; font-size: clamp(12px, 1.3vw, 20px); color: #c2500a; font-weight: 700; white-space: nowrap; }
+  .slide.on .loopback { animation: fadein 0.6s 1.5s both; }
   .by { float: right; font-weight: 400; color: #999; }
   .x { color: #bbb; text-decoration: line-through; }
 
@@ -192,8 +202,8 @@
 <section class="slide">
   <p class="k">04 | Techniques</p>
   <h1>How we worked with AI</h1>
-  <p class="d">We played the game and told the AI what felt wrong. The AI changed the code. Then we played again.</p>
-  <div class="flow"><div class="node">We play</div><span class="arr">→</span><div class="node">We say what feels wrong</div><span class="arr">→</span><div class="node">AI changes the code</div><span class="arr">→</span><div class="node">AI tests it</div><span class="arr">→</span><div class="node dark">We play again</div></div>
+  <p class="d">We bring the idea. The AI writes the plan and builds the game. We check it and play it. Then we do it again.</p>
+  <div class="flow col"><div class="row looped"><div class="node">1. Our idea<small>what the game is about</small></div><span class="arr">→</span><div class="node">2. AI writes the plan<small>a PRD: a list of what to build</small></div><span class="arr">→</span><div class="node">3. AI builds it<small>game rules + 3D models<b class="tag">sub-agents</b></small></div><span class="arr">→</span><div class="node">4. We check<small>is anything wrong?</small></div><span class="arr">→</span><div class="node dark">5. We play it<small>only people can do this<b class="tag">humans</b></small></div><div class="loopback" data-from="5" data-to="3"><span>fix what felt wrong, then build again</span></div></div><p class="note"><b>Sub-agents:</b> extra AI helpers that work at the same time. One writes the game rules. Another builds the 3D models.</p><p class="note"><b>Why people must test:</b> some things must be felt, like how fast the mouse turns. An AI agent cannot feel them, so its testing does not help here.</p></div>
 </section>
 
 <section class="slide full">
@@ -221,6 +231,16 @@
     v.currentTime = 0;
     v.play().catch(() => { v.controls = true; });
   });
+  // A loop-back arrow runs under its row, from the middle of one numbered node to another.
+  const placeLoops = () => document.querySelectorAll('.loopback').forEach((loop) => {
+    const row = loop.parentElement;
+    const nodes = row.querySelectorAll('.node');
+    const mid = (n) => { const r = nodes[n - 1].getBoundingClientRect(); return r.left + r.width / 2 - row.getBoundingClientRect().left; };
+    const a = mid(Number(loop.dataset.to)), b = mid(Number(loop.dataset.from));
+    loop.style.left = `${Math.min(a, b)}px`;
+    loop.style.width = `${Math.abs(b - a)}px`;
+  });
+  addEventListener('resize', placeLoops);
   const clamp = (i) => Math.max(0, Math.min(slides.length - 1, i));
   const fromHash = () => clamp((parseInt(location.hash.slice(1), 10) || 1) - 1);
   let current = fromHash();
@@ -230,6 +250,7 @@
     bar.style.width = `${((current + 1) / slides.length) * 100}%`;
     counter.textContent = `${current + 1} / ${slides.length}`;
     history.replaceState(null, '', `#${current + 1}`);
+    placeLoops();
   };
   const NEXT_KEYS = ['ArrowRight', 'ArrowDown', ' ', 'PageDown', 'Enter'];
   const PREV_KEYS = ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'];
